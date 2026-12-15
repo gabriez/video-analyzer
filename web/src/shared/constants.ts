@@ -8,20 +8,20 @@ export const routes = {
 
 export const API_ROUTES = {
   auth: {
-    login: "/auth/login",
-    register: "/auth/register",
+    login: "/v1/auth/login",
+    register: "/v1/auth/register",
   },
   links: {
-    list: "/links",
-    detail: (id: string) => `/links/${encodeURIComponent(id)}`,
-    ingestVideo: "/links/ingest-video",
+    list: "/v1/links",
+    detail: (id: string) => `/v1/links/${encodeURIComponent(id)}`,
+    ingestVideo: "/v1/links/ingest-video",
   },
   connections: {
-    status: "/connections",
-    githubAuthUrl: "/connections/github/auth-url",
-    githubRepo: "/connections/github/repo",
-    mega: "/connections/mega",
-    telegramToken: "/connections/telegram/token",
+    status: "/v1/connections",
+    githubAuthUrl: "/v1/connections/github/auth-url",
+    githubRepo: "/v1/connections/github/repo",
+    mega: "/v1/connections/mega",
+    telegramToken: "/v1/connections/telegram/token",
   },
 } as const;
 

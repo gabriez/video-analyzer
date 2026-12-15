@@ -261,7 +261,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     const { generateTelegramLinkToken } = await import("../services/linking/telegramLink.js");
 
     // 1. Register user
-    const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+    const regRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
@@ -271,7 +271,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(regData.token).toBeTruthy();
 
     // 2. Login user
-    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    const loginRes = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
@@ -279,7 +279,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(loginRes.status).toBe(200);
 
     // 3. Reject internal endpoint without X-Internal-Service-Key
-    const unauthIngest = await fetch(`${baseUrl}/api/links/ingest`, {
+    const unauthIngest = await fetch(`${baseUrl}/api/v1/links/ingest`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ telegram_chat_id: "777", raw_url: "https://youtu.be/abc" }),
@@ -288,7 +288,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
 
     // 4. Verify Telegram OTP token via internal endpoint
     const { token: otpToken } = generateTelegramLinkToken(sqliteDb, regData.user.id, "TestBot");
-    const verifyRes = await fetch(`${baseUrl}/api/auth/telegram/verify`, {
+    const verifyRes = await fetch(`${baseUrl}/api/v1/auth/telegram/verify`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -302,7 +302,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(verifyJson.user_id).toBe(regData.user.id);
 
     // 5. Ingest a new link (202 Accepted)
-    const ingestRes = await fetch(`${baseUrl}/api/links/ingest`, {
+    const ingestRes = await fetch(`${baseUrl}/api/v1/links/ingest`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -319,7 +319,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(ingestJson.status).toBe("queued");
 
     // 6. Duplicate queued link returns 200 without re-queuing
-    const dupRes = await fetch(`${baseUrl}/api/links/ingest`, {
+    const dupRes = await fetch(`${baseUrl}/api/v1/links/ingest`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -334,7 +334,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
 
     // 7. Failed link allows re-queue (202 Accepted)
     sqliteDb.prepare("UPDATE analyzed_links SET status = 'failed', error_message = 'network error' WHERE id = ?").run(ingestJson.link_id);
-    const retryRes = await fetch(`${baseUrl}/api/links/ingest`, {
+    const retryRes = await fetch(`${baseUrl}/api/v1/links/ingest`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -351,10 +351,10 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(retryJson.status).toBe("queued");
 
     // 8. Dashboard endpoints (GET /api/links & GET /api/links/:id)
-    const listUnauth = await fetch(`${baseUrl}/api/links`);
+    const listUnauth = await fetch(`${baseUrl}/api/v1/links`);
     expect(listUnauth.status).toBe(401);
 
-    const listRes = await fetch(`${baseUrl}/api/links?platform=youtube`, {
+    const listRes = await fetch(`${baseUrl}/api/v1/links?platform=youtube`, {
       headers: { Authorization: `Bearer ${regData.token}` },
     });
     expect(listRes.status).toBe(200);
@@ -362,13 +362,13 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(listJson.items).toHaveLength(1);
     expect(listJson.pagination.total).toBe(1);
 
-    const detailRes = await fetch(`${baseUrl}/api/links/${ingestJson.link_id}`, {
+    const detailRes = await fetch(`${baseUrl}/api/v1/links/${ingestJson.link_id}`, {
       headers: { Authorization: `Bearer ${regData.token}` },
     });
     expect(detailRes.status).toBe(200);
 
     // 9. Query notes endpoint (read-only RAG)
-    const queryRes = await fetch(`${baseUrl}/api/notes/query`, {
+    const queryRes = await fetch(`${baseUrl}/api/v1/notes/query`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

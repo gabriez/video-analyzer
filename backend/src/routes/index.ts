@@ -1,14 +1,78 @@
+import type Database from "better-sqlite3";
 import { Router } from "express";
+
 import { getResumeDatabaseService } from "../services/database/resumeDatabaseService.js";
+import type { OpenRouterEmbeddingClientLike } from "../services/embeddingService.js";
+import type { OpenRouterChatClientLike } from "../services/geminiService.js";
+import type { GitHubOAuthConfig } from "../services/linking/githubOAuth.js";
 import type { IResumeDatabaseService } from "../types/database.js";
 import { createAnalyzeRouter } from "./analyzeRoutes.js";
+import { createUserAuthRouter } from "./authRoutes.js";
+import { createConnectionsRouter } from "./connectionsRoutes.js";
+import { createInternalRouter } from "./internalRoutes.js";
+import { createLinksRouter } from "./linksRoutes.js";
 
-export function createApiRouter(bearerToken: string, databaseService: IResumeDatabaseService = getResumeDatabaseService()): Router {
+export interface ApiRouterOptions {
+  bearerToken: string;
+  databaseService?: IResumeDatabaseService;
+  sqliteDb?: Database.Database;
+  databasePath?: string;
+  internalServiceKey?: string;
+  jwtSecret?: string;
+  encryptionKey?: string;
+  githubConfig?: GitHubOAuthConfig;
+  telegramBotUsername?: string;
+  openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
+  openRouterModel?: string;
+  openRouterEmbeddingModel?: string;
+}
+
+/**
+ * Centralizes all `/api/v1` route registrations.
+ */
+export function createApiRouter(options: ApiRouterOptions): Router {
   const router = Router();
+  const v1Router = Router();
+  const databaseService = options.databaseService ?? getResumeDatabaseService();
 
-  router.use("/v1", createAnalyzeRouter(bearerToken, databaseService));
+  v1Router.use("/", createAnalyzeRouter(options.bearerToken, databaseService));
+
+  if (options.sqliteDb && options.jwtSecret && options.internalServiceKey && options.databasePath) {
+    v1Router.use("/auth", createUserAuthRouter(options.sqliteDb, options.jwtSecret));
+    v1Router.use(
+      "/",
+      createInternalRouter({
+        db: options.sqliteDb,
+        databasePath: options.databasePath,
+        internalServiceKey: options.internalServiceKey,
+        openRouterClient: options.openRouterClient,
+        openRouterModel: options.openRouterModel,
+        openRouterEmbeddingModel: options.openRouterEmbeddingModel,
+      }),
+    );
+    v1Router.use("/links", createLinksRouter(options.sqliteDb, options.jwtSecret));
+
+    if (options.encryptionKey) {
+      v1Router.use(
+        "/connections",
+        createConnectionsRouter({
+          db: options.sqliteDb,
+          jwtSecret: options.jwtSecret,
+          encryptionKey: options.encryptionKey,
+          githubConfig: options.githubConfig,
+          telegramBotUsername: options.telegramBotUsername,
+        }),
+      );
+    }
+  }
+
+  router.use("/v1", v1Router);
 
   return router;
 }
 
 export * from "./analyzeRoutes.js";
+export * from "./authRoutes.js";
+export * from "./connectionsRoutes.js";
+export * from "./internalRoutes.js";
+export * from "./linksRoutes.js";

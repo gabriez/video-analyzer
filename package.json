@@ -8,6 +8,7 @@
   "packageManager": "pnpm@10.33.0",
   "scripts": {
     "dev": "pnpm --filter express-template dev",
+    "dev:worker": "pnpm --filter express-template dev:worker",
     "start": "pnpm --filter express-template start",
     "build": "pnpm --filter express-template build",
     "type-check": "pnpm --filter express-template type-check",
