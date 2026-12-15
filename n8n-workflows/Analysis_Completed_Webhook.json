@@ -1,0 +1,32 @@
+{
+  "name": "Analysis_Completed_Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analysis-completed",
+        "options": {}
+      },
+      "name": "Analysis Completed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.body.telegram_chat_id }}",
+        "text": "={{ $json.body.status === 'completed' ? `✅ *${$json.body.title}*\\n\\n${$json.body.summary_tldr || ''}` : `❌ Error al analizar enlace: ${$json.body.error_message || 'Fallo desconocido'}` }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "name": "Send Telegram Notification",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [500, 300]
+    }
+  ],
+  "connections": {
+    "Analysis Completed Webhook": {
+      "main": [[{ "node": "Send Telegram Notification", "type": "main", "index": 0 }]]
+    }
+  }
+}

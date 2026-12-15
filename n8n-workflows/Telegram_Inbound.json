@@ -1,0 +1,107 @@
+{
+  "name": "Telegram_Inbound",
+  "nodes": [
+    {
+      "parameters": { "updates": ["message"] },
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  { "leftValue": "={{ $json.message.text }}", "operator": { "type": "string", "operation": "startsWith" }, "rightValue": "/start " }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  { "leftValue": "={{ $json.message.text }}", "operator": { "type": "string", "operation": "regex" }, "rightValue": "https?://\\S+" }
+                ]
+              }
+            }
+          ]
+        },
+        "fallbackOutput": "extra"
+      },
+      "name": "Route Message",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:3000/api/auth/telegram/verify",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Internal-Service-Key", "value": "={{ $env.INTERNAL_SERVICE_KEY }}" }] },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "token", "value": "={{ $json.message.text.replace('/start ', '').trim() }}" },
+            { "name": "telegram_chat_id", "value": "={{ String($json.message.chat.id) }}" }
+          ]
+        }
+      },
+      "name": "Verify Telegram OTP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 160]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:3000/api/links/ingest",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Internal-Service-Key", "value": "={{ $env.INTERNAL_SERVICE_KEY }}" }] },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "telegram_chat_id", "value": "={{ String($json.message.chat.id) }}" },
+            { "name": "raw_url", "value": "={{ $json.message.text.match(/https?:\\/\\/\\S+/)[0] }}" },
+            { "name": "user_query", "value": "={{ $json.message.text.replace(/https?:\\/\\/\\S+/, '').trim() || undefined }}" }
+          ]
+        }
+      },
+      "name": "Ingest Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:3000/api/notes/query",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "X-Internal-Service-Key", "value": "={{ $env.INTERNAL_SERVICE_KEY }}" }] },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "telegram_chat_id", "value": "={{ String($json.message.chat.id) }}" },
+            { "name": "question", "value": "={{ $json.message.text }}" }
+          ]
+        }
+      },
+      "name": "Query RAG Notes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 440]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": { "main": [[{ "node": "Route Message", "type": "main", "index": 0 }]] },
+    "Route Message": {
+      "main": [
+        [{ "node": "Verify Telegram OTP", "type": "main", "index": 0 }],
+        [{ "node": "Ingest Link", "type": "main", "index": 0 }],
+        [{ "node": "Query RAG Notes", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

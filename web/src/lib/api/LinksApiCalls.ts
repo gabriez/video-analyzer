@@ -1,0 +1,78 @@
+import { httpClient } from "@/lib/api/client";
+import { handleApiError } from "@/lib/httpClient";
+import type { AnalyzedLinkDetail, AnalyzedLinkSummary, ListLinksQueryParams } from "@/types/api";
+import type { ApiPaginatedResponse, ApiResponse, HttpClientInterface } from "@/types/http";
+
+interface BackendLinksListResponse {
+  items: AnalyzedLinkSummary[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+  };
+}
+
+export class LinksApiCalls {
+  constructor(private readonly client: HttpClientInterface) {}
+
+  async list(params: ListLinksQueryParams = {}): Promise<ApiPaginatedResponse<AnalyzedLinkSummary>> {
+    const result: ApiPaginatedResponse<AnalyzedLinkSummary> = {
+      status: false,
+      data: null,
+      meta: null,
+      message: "",
+    };
+
+    try {
+      const searchParams = new URLSearchParams();
+      if (params.page !== undefined) searchParams.set("page", String(params.page));
+      if (params.limit !== undefined) searchParams.set("limit", String(params.limit));
+      if (params.platform) searchParams.set("platform", params.platform);
+      if (params.category) searchParams.set("category", params.category);
+      if (params.status) searchParams.set("status", params.status);
+      if (params.search) searchParams.set("search", params.search);
+
+      const query = searchParams.toString();
+      const { data } = await this.client.get({
+        url: query ? `/links?${query}` : "/links",
+      });
+      const raw = data as BackendLinksListResponse;
+      const totalPages = Math.max(1, Math.ceil(raw.pagination.total / raw.pagination.limit));
+
+      result.status = true;
+      result.data = raw.items;
+      result.meta = {
+        total: raw.pagination.total,
+        page: raw.pagination.page,
+        limit: raw.pagination.limit,
+        totalPages,
+        hasPreviousPage: raw.pagination.page > 1,
+        hasNextPage: raw.pagination.page < totalPages,
+      };
+      return result;
+    } catch (error) {
+      return handleApiError(error, result);
+    }
+  }
+
+  async getById(id: string): Promise<ApiResponse<AnalyzedLinkDetail>> {
+    const result: ApiResponse<AnalyzedLinkDetail> = {
+      status: false,
+      data: null,
+      message: "",
+    };
+
+    try {
+      const { data } = await this.client.get({
+        url: `/links/${encodeURIComponent(id)}`,
+      });
+      result.status = true;
+      result.data = data as AnalyzedLinkDetail;
+      return result;
+    } catch (error) {
+      return handleApiError(error, result);
+    }
+  }
+}
+
+export const linksApi = new LinksApiCalls(httpClient);
