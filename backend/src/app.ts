@@ -3,7 +3,11 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { getConfig } from "./config.js";
 import { logger as defaultLogger } from "./logger.js";
 import { createRequestLoggerMiddleware, type RequestWithLogger } from "./middleware/requestLogger.js";
+import { createUserAuthRouter } from "./routes/authRoutes.js";
 import { createApiRouter } from "./routes/index.js";
+import { createInternalRouter } from "./routes/internalRoutes.js";
+import { createLinksRouter } from "./routes/linksRoutes.js";
+import { createOpenRouterClient } from "./services/geminiService.js";
 import type { AppOptions } from "./types/app.js";
 
 export type { AppOptions } from "./types/app.js";
@@ -32,8 +36,26 @@ export function createApp(options: AppOptions = {}): Express {
     res.send("Hello World!");
   });
 
-  // API Routes
+  // Legacy v1 API Routes
   app.use("/api", createApiRouter(token, options.databaseService));
+
+  // New SQLite-backed API Routes (Internal n8n, Portal Auth, Dashboard)
+  if (options.sqliteDb && options.jwtSecret && options.internalServiceKey && options.databasePath) {
+    const openRouterClient = options.openRouterClient ?? createOpenRouterClient("dummy-key");
+    app.use("/api/auth", createUserAuthRouter(options.sqliteDb, options.jwtSecret));
+    app.use(
+      "/api",
+      createInternalRouter({
+        db: options.sqliteDb,
+        databasePath: options.databasePath,
+        internalServiceKey: options.internalServiceKey,
+        openRouterClient,
+        openRouterModel: options.openRouterModel,
+        openRouterEmbeddingModel: options.openRouterEmbeddingModel,
+      }),
+    );
+    app.use("/api/links", createLinksRouter(options.sqliteDb, options.jwtSecret));
+  }
 
   // Global Error Handler
   app.use((err: unknown, req: Request, res: Response, _next: NextFunction): void => {

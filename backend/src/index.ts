@@ -1,14 +1,31 @@
-import "reflect-metadata";
-
 import { createApp } from "./app.js";
 import { getConfig } from "./config.js";
 import AppDataSource, { initializeDatabase } from "./database/appDataSource.js";
+import { createReadWriteDb, runSqliteMigrations } from "./database/sqlite.js";
 import { logger } from "./logger.js";
+import { createOpenRouterClient } from "./services/geminiService.js";
 
 const main = async () => {
   const config = getConfig();
   const apiLogger = logger.child({ context: "API" });
-  const app = createApp({ bearerToken: config.API_BEARER_TOKEN, logger: apiLogger });
+
+  const sqliteDb = createReadWriteDb(config.DATABASE_PATH);
+  runSqliteMigrations(sqliteDb);
+
+  const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
+
+  const app = createApp({
+    bearerToken: config.API_BEARER_TOKEN,
+    logger: apiLogger,
+    sqliteDb,
+    databasePath: config.DATABASE_PATH,
+    internalServiceKey: config.INTERNAL_SERVICE_KEY,
+    jwtSecret: config.JWT_SECRET,
+    openRouterClient,
+    openRouterModel: config.OPENROUTER_MODEL,
+    openRouterEmbeddingModel: config.OPENROUTER_EMBEDDING_MODEL,
+  });
+
   const port = config.PORT;
   const host = config.HOST;
 
@@ -16,7 +33,7 @@ const main = async () => {
     await initializeDatabase();
     apiLogger.info(
       {
-        database: config.DB_DATABASE,
+        databasePath: config.DATABASE_PATH,
         mode: "SQLite WAL",
       },
       "Database connected successfully",
@@ -37,6 +54,7 @@ const main = async () => {
     const shutdown = (signal: string) => {
       apiLogger.info(`Received ${signal}. Gracefully stopping API server...`);
       server.close(async () => {
+        sqliteDb.close();
         if (AppDataSource.isInitialized) {
           await AppDataSource.destroy();
         }
@@ -48,6 +66,7 @@ const main = async () => {
     process.on("SIGINT", () => shutdown("SIGINT"));
     process.on("SIGTERM", () => shutdown("SIGTERM"));
   } catch (error) {
+    sqliteDb.close();
     apiLogger.error({ err: error }, "Fatal error starting API server");
     process.exit(1);
   }
