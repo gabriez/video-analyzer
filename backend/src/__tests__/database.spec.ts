@@ -168,3 +168,96 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
     expect(claimed?.id).toBeDefined();
   });
 });
+
+describe("Unified SQLite Schema, WAL, FTS5 & sqlite-vec", () => {
+  it("should enable WAL mode, foreign keys, FTS5 triggers, vec0 partition KNN, and read-only enforcement", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { createReadOnlyDb, createReadWriteDb, runSqliteMigrations } = await import("#database/sqlite.js");
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "va-sqlite-test-"));
+    const dbPath = path.join(tmpDir, "app.db");
+
+    const rwDb = createReadWriteDb(dbPath);
+    try {
+      runSqliteMigrations(rwDb);
+
+      // 1. Verify WAL mode and foreign_keys
+      const journalMode = rwDb.pragma("journal_mode", { simple: true }) as string;
+      const foreignKeys = rwDb.pragma("foreign_keys", { simple: true }) as number;
+      expect(journalMode.toLowerCase()).toBe("wal");
+      expect(foreignKeys).toBe(1);
+
+      // 2. Seed two users and analyzed_links (verifies FK enforcement too)
+      rwDb.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-a", "a@example.com", "hash-a");
+      rwDb.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-b", "b@example.com", "hash-b");
+
+      expect(() =>
+        rwDb
+          .prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)")
+          .run("link-bad", "non-existent", "youtube", "https://youtube.com/watch?v=bad", "queued"),
+      ).toThrow();
+
+      rwDb
+        .prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)")
+        .run("link-a", "user-a", "youtube", "https://youtube.com/watch?v=aaa", "completed");
+      rwDb
+        .prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)")
+        .run("link-b", "user-b", "youtube", "https://youtube.com/watch?v=bbb", "completed");
+
+      // 3. FTS5 insert & delete sync triggers
+      const insertChunk = rwDb.prepare("INSERT INTO note_chunks (link_id, user_id, section_title, chunk_text) VALUES (?, ?, ?, ?)");
+      const chunkA1 = Number(insertChunk.run("link-a", "user-a", "Key Concepts", "TypeScript hexagonal architecture guide").lastInsertRowid);
+      const chunkA2 = Number(insertChunk.run("link-a", "user-a", "Tips", "Temporary deleted note about cooking").lastInsertRowid);
+      const chunkB1 = Number(insertChunk.run("link-b", "user-b", "Architecture", "TypeScript microservices for user B").lastInsertRowid);
+
+      const ftsBeforeDelete = rwDb.prepare("SELECT rowid FROM note_chunks_fts WHERE note_chunks_fts MATCH ?").all("cooking") as Array<{
+        rowid: number;
+      }>;
+      expect(ftsBeforeDelete.map((r) => r.rowid)).toEqual([chunkA2]);
+
+      rwDb.prepare("DELETE FROM note_chunks WHERE id = ?").run(chunkA2);
+      const ftsAfterDelete = rwDb.prepare("SELECT rowid FROM note_chunks_fts WHERE note_chunks_fts MATCH ?").all("cooking") as Array<{
+        rowid: number;
+      }>;
+      expect(ftsAfterDelete).toHaveLength(0);
+
+      // 4. vec0 inserts & cosine KNN query strictly partitioned by user_id
+      const makeVec = (primaryIdx: number): Float32Array => {
+        const arr = new Float32Array(768);
+        arr[primaryIdx] = 1.0;
+        return arr;
+      };
+
+      const insertVec = rwDb.prepare("INSERT INTO note_chunks_vec (chunk_id, user_id, embedding) VALUES (?, ?, ?)");
+      insertVec.run(BigInt(chunkA1), "user-a", makeVec(0));
+      insertVec.run(BigInt(chunkB1), "user-b", makeVec(0));
+
+      const roDb = createReadOnlyDb(dbPath);
+      try {
+        const knnResults = roDb
+          .prepare(
+            `SELECT chunk_id, distance
+             FROM note_chunks_vec
+             WHERE embedding MATCH ? AND k = 5 AND user_id = ?`,
+          )
+          .all(makeVec(0), "user-a") as Array<{ chunk_id: number; distance: number }>;
+
+        expect(knnResults).toHaveLength(1);
+        expect(knnResults[0]?.chunk_id).toBe(chunkA1);
+        expect(knnResults[0]?.distance).toBeCloseTo(0, 5);
+
+        // 5. Read-only connection rejects mutations at driver level
+        expect(() => roDb.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("u3", "c@example.com", "h")).toThrow();
+        expect(() => roDb.prepare("UPDATE users SET email = ? WHERE id = ?").run("x@example.com", "user-a")).toThrow();
+        expect(() => roDb.prepare("DELETE FROM users WHERE id = ?").run("user-a")).toThrow();
+      } finally {
+        roDb.close();
+      }
+    } finally {
+      rwDb.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
