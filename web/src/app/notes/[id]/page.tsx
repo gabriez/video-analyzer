@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
 import { linksApi } from "@/lib/api/LinksApiCalls";
+import { routes } from "@/shared/constants";
 import type { AnalyzedLinkDetail } from "@/types/api";
 
 export default function NoteDocumentPage() {
@@ -42,7 +43,7 @@ export default function NoteDocumentPage() {
   return (
     <AppShell>
       <div style={{ marginBottom: "18px" }}>
-        <Link href="/" className="btn">
+        <Link href={routes.home} className="btn">
           ← Volver a la bóveda
         </Link>
       </div>

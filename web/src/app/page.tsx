@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { AppShell } from "@/components/AppShell";
+import { NoteRow } from "@/components/NoteRow";
 import { linksApi } from "@/lib/api/LinksApiCalls";
 import type { AnalyzedLinkSummary } from "@/types/api";
 
@@ -45,7 +45,7 @@ export default function VaultPage() {
   }, [loadLinks]);
 
   return (
-    <AppShell>
+    <AppShell onIngested={() => void loadLinks()}>
       <div className="page-header">
         <h1>Tu bóveda de conocimiento</h1>
         <p className="subtitle">Haz clic en cualquier enlace completado para abrir su documento Markdown.</p>
@@ -88,43 +88,9 @@ export default function VaultPage() {
         </div>
       ) : (
         <div className="note-list">
-          {items.map((item) => {
-            const isCompleted = item.status === "completed";
-            const isWorking = item.status === "queued" || item.status === "processing";
-
-            if (isCompleted) {
-              return (
-                <Link key={item.id} href={`/notes/${item.id}`} className="note-row">
-                  <span className="badge badge-neutral">{item.platform}</span>
-                  <div>
-                    <strong>{item.title || item.canonical_url}</strong>
-                    <div className="subtitle">{[item.creator, item.category].filter(Boolean).join(" · ") || "Sin categoría"}</div>
-                  </div>
-                  <span className="badge badge-ok">Completado</span>
-                  <span style={{ color: "var(--accent)", fontWeight: 500 }}>Abrir documento →</span>
-                </Link>
-              );
-            }
-
-            return (
-              <div key={item.id} className="note-row" style={{ cursor: "default" }}>
-                <span className="badge badge-neutral">{item.platform}</span>
-                <div>
-                  <strong>{item.title || item.canonical_url}</strong>
-                  <div className="subtitle">{item.error_message || [item.creator, item.category].filter(Boolean).join(" · ") || "En proceso"}</div>
-                </div>
-                {isWorking ? (
-                  <span className="badge badge-warn">
-                    <span className="pulse-dot" />
-                    {item.status === "queued" ? "En cola" : "Procesando"}
-                  </span>
-                ) : (
-                  <span className="badge badge-err">Fallido</span>
-                )}
-                <span className="subtitle">{isWorking ? "Analizando…" : "Reenviar enlace"}</span>
-              </div>
-            );
-          })}
+          {items.map((item) => (
+            <NoteRow key={item.id} item={item} />
+          ))}
         </div>
       )}
     </AppShell>

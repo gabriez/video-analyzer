@@ -1,6 +1,8 @@
 import { httpClient } from "@/lib/api/client";
 import { handleApiError } from "@/lib/httpClient";
+import { API_ROUTES } from "@/shared/constants";
 import type { AnalyzedLinkDetail, AnalyzedLinkSummary, ListLinksQueryParams } from "@/types/api";
+import type { IngestVideoDto, IngestVideoResult } from "@/types/connections";
 import type { ApiPaginatedResponse, ApiResponse, HttpClientInterface } from "@/types/http";
 
 interface BackendLinksListResponse {
@@ -34,7 +36,7 @@ export class LinksApiCalls {
 
       const query = searchParams.toString();
       const { data } = await this.client.get({
-        url: query ? `/links?${query}` : "/links",
+        url: query ? `${API_ROUTES.links.list}?${query}` : API_ROUTES.links.list,
       });
       const raw = data as BackendLinksListResponse;
       const totalPages = Math.max(1, Math.ceil(raw.pagination.total / raw.pagination.limit));
@@ -64,10 +66,30 @@ export class LinksApiCalls {
 
     try {
       const { data } = await this.client.get({
-        url: `/links/${encodeURIComponent(id)}`,
+        url: API_ROUTES.links.detail(id),
       });
       result.status = true;
       result.data = data as AnalyzedLinkDetail;
+      return result;
+    } catch (error) {
+      return handleApiError(error, result);
+    }
+  }
+
+  async ingestVideo(body: IngestVideoDto): Promise<ApiResponse<IngestVideoResult>> {
+    const result: ApiResponse<IngestVideoResult> = {
+      status: false,
+      data: null,
+      message: "",
+    };
+
+    try {
+      const { data } = await this.client.post({
+        url: API_ROUTES.links.ingestVideo,
+        body,
+      });
+      result.status = true;
+      result.data = data as IngestVideoResult;
       return result;
     } catch (error) {
       return handleApiError(error, result);

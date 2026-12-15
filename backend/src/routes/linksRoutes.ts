@@ -1,11 +1,35 @@
 import type Database from "better-sqlite3";
 import { type Request, type Response, Router } from "express";
+import { z } from "zod";
 
 import { type AuthenticatedRequest, requireUserAuth } from "../middleware/auth.js";
+import { ingestUserLink } from "../services/linkIngestService.js";
+
+const ingestVideoSchema = z.object({
+  url: z.string().url(),
+  user_query: z.string().optional(),
+});
 
 export function createLinksRouter(db: Database.Database, jwtSecret: string): Router {
   const router = Router();
   const userAuth = requireUserAuth(jwtSecret);
+
+  router.post("/ingest-video", userAuth, (req: Request, res: Response) => {
+    const userId = (req as AuthenticatedRequest).userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const parsed = ingestVideoSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid video URL payload" });
+      return;
+    }
+
+    const result = ingestUserLink(db, userId, parsed.data.url, parsed.data.user_query);
+    res.status(result.httpStatus).json(result.body);
+  });
 
   router.get("/", userAuth, (req: Request, res: Response) => {
     const userId = (req as AuthenticatedRequest).userId;

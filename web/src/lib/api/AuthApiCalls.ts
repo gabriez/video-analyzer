@@ -1,5 +1,6 @@
 import { httpClient, setStoredToken } from "@/lib/api/client";
 import { handleApiError } from "@/lib/httpClient";
+import { API_ROUTES } from "@/shared/constants";
 import type { AuthCredentialsDto, AuthSession } from "@/types/api";
 import type { ApiResponse, HttpClientInterface } from "@/types/http";
 
@@ -14,8 +15,8 @@ export class AuthApiCalls {
     };
 
     try {
-      const { data } = await this.client.post({ url: "/auth/login", body });
-      const raw = data as { token: string; user: { id: string; email: string } };
+      const { data } = await this.client.post({ url: API_ROUTES.auth.login, body });
+      const raw = data as AuthSession;
       setStoredToken(raw.token);
       result.status = true;
       result.data = raw;
@@ -33,8 +34,8 @@ export class AuthApiCalls {
     };
 
     try {
-      const { data } = await this.client.post({ url: "/auth/register", body });
-      const raw = data as { token: string; user: { id: string; email: string } };
+      const { data } = await this.client.post({ url: API_ROUTES.auth.register, body });
+      const raw = data as AuthSession;
       setStoredToken(raw.token);
       result.status = true;
       result.data = raw;

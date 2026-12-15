@@ -1,15 +1,15 @@
 import axios from "axios";
 
 import HttpClient from "@/lib/httpClient";
+import { STORAGE_KEYS } from "@/shared/constants";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
-export const AUTH_TOKEN_STORAGE_KEY = "va_auth_token";
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") {
     return null;
   }
-  return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  return window.localStorage.getItem(STORAGE_KEYS.authToken);
 }
 
 export function setStoredToken(token: string | null): void {
@@ -17,9 +17,9 @@ export function setStoredToken(token: string | null): void {
     return;
   }
   if (token) {
-    window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    window.localStorage.setItem(STORAGE_KEYS.authToken, token);
   } else {
-    window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(STORAGE_KEYS.authToken);
   }
 }
 

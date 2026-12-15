@@ -1,0 +1,29 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules
+
+# TypeScript build output
+dist
+
+# OS generated files
+.DS_Store
+
+# Test coverage
+coverage
+
+# Database
+*.sqlite
+*.sqlite-journal
+*.sqlite3
+*.db
+# Next.js
+.next/
+web/.next/
+web/next-env.d.ts
+*.tsbuildinfo
+.sqlite-shm
+.sqlite-wal

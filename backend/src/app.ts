@@ -4,6 +4,7 @@ import { getConfig } from "./config.js";
 import { logger as defaultLogger } from "./logger.js";
 import { createRequestLoggerMiddleware, type RequestWithLogger } from "./middleware/requestLogger.js";
 import { createUserAuthRouter } from "./routes/authRoutes.js";
+import { createConnectionsRouter } from "./routes/connectionsRoutes.js";
 import { createApiRouter } from "./routes/index.js";
 import { createInternalRouter } from "./routes/internalRoutes.js";
 import { createLinksRouter } from "./routes/linksRoutes.js";
@@ -55,6 +56,18 @@ export function createApp(options: AppOptions = {}): Express {
       }),
     );
     app.use("/api/links", createLinksRouter(options.sqliteDb, options.jwtSecret));
+    if (options.encryptionKey) {
+      app.use(
+        "/api/connections",
+        createConnectionsRouter({
+          db: options.sqliteDb,
+          jwtSecret: options.jwtSecret,
+          encryptionKey: options.encryptionKey,
+          githubConfig: options.githubConfig,
+          telegramBotUsername: options.telegramBotUsername,
+        }),
+      );
+    }
   }
 
   // Global Error Handler

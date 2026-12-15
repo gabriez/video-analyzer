@@ -11,8 +11,10 @@
     "format:check": "biome format src"
   },
   "dependencies": {
+    "@tanstack/react-form": "^1.33.6",
     "axios": "^1.21.0",
     "lucide-react": "^0.511.0",
+    "motion": "^15.0.3",
     "next": "^15.3.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
