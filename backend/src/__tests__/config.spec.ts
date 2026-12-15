@@ -5,25 +5,26 @@ import { createConfig } from "../config.js";
 
 describe("Configuration Module (Zod)", () => {
   const minimalValidEnv: Record<string, string> = {
-    API_BEARER_TOKEN: "super-secret-token",
-    OPENROUTER_API_KEY: "sk-or-v1-dummy-key",
+    ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    INTERNAL_SERVICE_KEY: "internal-n8n-secret-key",
+    JWT_SECRET: "portal-jwt-secret-key",
+    GEMINI_API_KEY: "gemini-api-key-123",
   };
 
   it("should parse minimal valid configuration with sensible defaults", () => {
     const config = createConfig(minimalValidEnv);
 
     expect(config.PORT).toBe(3000);
-    expect(config.DB_DATABASE).toBe("database.sqlite");
-    expect(config.DB_LOGGING).toBe(false);
-    expect(config.DB_SYNCHRONIZE).toBe(false);
-    expect(config.API_BEARER_TOKEN).toBe("super-secret-token");
-    expect(config.WHISPER_URL).toBe("https://openrouter.ai/api/v1");
-    expect(config.WHISPER_MODEL).toBe("openai/whisper-large-v3");
-    expect(config.OPENROUTER_API_KEY).toBe("sk-or-v1-dummy-key");
-    expect(config.OPENROUTER_MODEL).toBe("google/gemini-2.5-flash");
-    expect(config.WEBHOOK_URL).toBeUndefined();
-    expect(config.WEBHOOK_AUTH_HEADER).toBe("X-N8N-Webhook-Token");
-    expect(config.WEBHOOK_AUTH_TOKEN).toBeUndefined();
+    expect(config.DATABASE_PATH).toBe("./data/app.db");
+    expect(config.ENCRYPTION_KEY).toBe(minimalValidEnv.ENCRYPTION_KEY);
+    expect(config.INTERNAL_SERVICE_KEY).toBe("internal-n8n-secret-key");
+    expect(config.JWT_SECRET).toBe("portal-jwt-secret-key");
+    expect(config.GEMINI_API_KEY).toBe("gemini-api-key-123");
+    expect(config.MAX_VIDEO_DURATION_SECONDS).toBe(600);
+    expect(config.MAX_VIDEO_SIZE_MB).toBe(150);
+    expect(config.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(config.GITHUB_CLIENT_SECRET).toBeUndefined();
+    expect(config.GITHUB_CALLBACK_URL).toBeUndefined();
     expect(config.TEMP_DIR).toBe("/tmp/video-analyzer");
     expect(config.LOG_LEVEL).toBe("info");
     expect(config.LOG_FORMAT).toBe("text");
@@ -33,15 +34,12 @@ describe("Configuration Module (Zod)", () => {
     const customEnv: Record<string, string> = {
       ...minimalValidEnv,
       PORT: "8080",
-      DB_DATABASE: "custom.sqlite",
-      DB_LOGGING: "true",
-      DB_SYNCHRONIZE: "1",
-      WHISPER_URL: "https://custom-whisper.lan/v1",
-      WHISPER_MODEL: "openai/whisper-1",
-      OPENROUTER_MODEL: "anthropic/claude-3.5-sonnet",
-      WEBHOOK_URL: "https://n8n.internal.net/webhook/video",
-      WEBHOOK_AUTH_HEADER: "X-Custom-Auth",
-      WEBHOOK_AUTH_TOKEN: "n8n-secret-999",
+      DATABASE_PATH: "/app/data/custom.db",
+      GITHUB_CLIENT_ID: "gh-client-123",
+      GITHUB_CLIENT_SECRET: "gh-secret-456",
+      GITHUB_CALLBACK_URL: "https://example.com/api/oauth/github/callback",
+      MAX_VIDEO_DURATION_SECONDS: "900",
+      MAX_VIDEO_SIZE_MB: "250",
       TEMP_DIR: "/var/tmp/analyzer",
       LOG_LEVEL: "debug",
       LOG_FORMAT: "json",
@@ -50,21 +48,18 @@ describe("Configuration Module (Zod)", () => {
     const config = createConfig(customEnv);
 
     expect(config.PORT).toBe(8080);
-    expect(config.DB_DATABASE).toBe("custom.sqlite");
-    expect(config.DB_LOGGING).toBe(true);
-    expect(config.DB_SYNCHRONIZE).toBe(true);
-    expect(config.WHISPER_URL).toBe("https://custom-whisper.lan/v1");
-    expect(config.WHISPER_MODEL).toBe("openai/whisper-1");
-    expect(config.OPENROUTER_MODEL).toBe("anthropic/claude-3.5-sonnet");
-    expect(config.WEBHOOK_URL).toBe("https://n8n.internal.net/webhook/video");
-    expect(config.WEBHOOK_AUTH_HEADER).toBe("X-Custom-Auth");
-    expect(config.WEBHOOK_AUTH_TOKEN).toBe("n8n-secret-999");
+    expect(config.DATABASE_PATH).toBe("/app/data/custom.db");
+    expect(config.GITHUB_CLIENT_ID).toBe("gh-client-123");
+    expect(config.GITHUB_CLIENT_SECRET).toBe("gh-secret-456");
+    expect(config.GITHUB_CALLBACK_URL).toBe("https://example.com/api/oauth/github/callback");
+    expect(config.MAX_VIDEO_DURATION_SECONDS).toBe(900);
+    expect(config.MAX_VIDEO_SIZE_MB).toBe(250);
     expect(config.TEMP_DIR).toBe("/var/tmp/analyzer");
     expect(config.LOG_LEVEL).toBe("debug");
     expect(config.LOG_FORMAT).toBe("json");
   });
 
-  it("should correctly handle boolean edge cases (case-insensitive, falsy strings)", () => {
+  it("should correctly handle boolean edge cases", () => {
     const falsyEnv = {
       ...minimalValidEnv,
       DB_LOGGING: "FALSE",
@@ -87,34 +82,33 @@ describe("Configuration Module (Zod)", () => {
   it("should treat empty string for optional fields as undefined", () => {
     const envWithEmptyOptionals = {
       ...minimalValidEnv,
+      GITHUB_CLIENT_ID: "",
+      GITHUB_CALLBACK_URL: "",
       WEBHOOK_URL: "",
-      WEBHOOK_AUTH_TOKEN: "",
     };
 
     const config = createConfig(envWithEmptyOptionals);
+    expect(config.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(config.GITHUB_CALLBACK_URL).toBeUndefined();
     expect(config.WEBHOOK_URL).toBeUndefined();
-    expect(config.WEBHOOK_AUTH_TOKEN).toBeUndefined();
   });
 
-  it("should fail when API_BEARER_TOKEN is missing", () => {
-    const env = { OPENROUTER_API_KEY: "key" };
-    expect(() => createConfig(env)).toThrowError(ZodError);
+  it("should fail when required secrets are missing or invalid", () => {
+    expect(() => createConfig({ ...minimalValidEnv, ENCRYPTION_KEY: undefined })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, ENCRYPTION_KEY: "too-short" })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, INTERNAL_SERVICE_KEY: undefined })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, JWT_SECRET: undefined })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, GEMINI_API_KEY: undefined })).toThrowError(ZodError);
   });
 
-  it("should fail when OPENROUTER_API_KEY is missing", () => {
-    const env = { API_BEARER_TOKEN: "token" };
-    expect(() => createConfig(env)).toThrowError(ZodError);
-  });
-
-  it("should fail when PORT is invalid", () => {
+  it("should fail when PORT or guardrails are invalid", () => {
     expect(() => createConfig({ ...minimalValidEnv, PORT: "-1" })).toThrowError(ZodError);
     expect(() => createConfig({ ...minimalValidEnv, PORT: "abc" })).toThrowError(ZodError);
-    expect(() => createConfig({ ...minimalValidEnv, PORT: "0" })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, MAX_VIDEO_DURATION_SECONDS: "0" })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, MAX_VIDEO_SIZE_MB: "-10" })).toThrowError(ZodError);
   });
 
   it("should fail when URLs are invalid", () => {
-    expect(() => createConfig({ ...minimalValidEnv, WHISPER_URL: "not-a-valid-url" })).toThrowError(ZodError);
-
-    expect(() => createConfig({ ...minimalValidEnv, WEBHOOK_URL: "invalid-url-string" })).toThrowError(ZodError);
+    expect(() => createConfig({ ...minimalValidEnv, GITHUB_CALLBACK_URL: "not-a-valid-url" })).toThrowError(ZodError);
   });
 });

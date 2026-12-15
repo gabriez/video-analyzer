@@ -33,17 +33,38 @@ const optionalStringSchema = z
 export const configSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default("0.0.0.0"),
+  DATABASE_PATH: z.string().min(1).default("./data/app.db"),
   DB_DATABASE: z.string().min(1).default("database.sqlite"),
   DB_LOGGING: booleanEnvSchema.default(false),
   DB_SYNCHRONIZE: booleanEnvSchema.default(false),
-  API_BEARER_TOKEN: z.string().min(1, "API_BEARER_TOKEN is required"),
+
+  // Security & Auth
+  ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be a 64-character hex string"),
+  INTERNAL_SERVICE_KEY: z.string().min(1, "INTERNAL_SERVICE_KEY is required"),
+  JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
+
+  // Gemini AI
+  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+
+  // GitHub OAuth
+  GITHUB_CLIENT_ID: optionalStringSchema,
+  GITHUB_CLIENT_SECRET: optionalStringSchema,
+  GITHUB_CALLBACK_URL: optionalUrlSchema,
+
+  // Media Guardrails
+  MAX_VIDEO_DURATION_SECONDS: z.coerce.number().int().positive().default(600),
+  MAX_VIDEO_SIZE_MB: z.coerce.number().int().positive().default(150),
+
+  // Legacy fields retained until Task 05/08 migration completes
+  API_BEARER_TOKEN: z.string().min(1).default("legacy-dev-token"),
   WHISPER_URL: z.url().default("https://openrouter.ai/api/v1"),
   WHISPER_MODEL: z.string().min(1).default("openai/whisper-large-v3"),
-  OPENROUTER_API_KEY: z.string().min(1, "OPENROUTER_API_KEY is required"),
+  OPENROUTER_API_KEY: z.string().min(1).default("legacy-openrouter-key"),
   OPENROUTER_MODEL: z.string().min(1).default("google/gemini-2.5-flash"),
   WEBHOOK_URL: optionalUrlSchema,
   WEBHOOK_AUTH_HEADER: z.string().min(1).default("X-N8N-Webhook-Token"),
   WEBHOOK_AUTH_TOKEN: optionalStringSchema,
+
   TEMP_DIR: z.string().min(1).default("/tmp/video-analyzer"),
   MAX_CONCURRENT_JOBS: z.coerce.number().int().positive().default(3),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error", "silent"]).default("info"),

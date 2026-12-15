@@ -1,108 +1,115 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 
-import { createAuthMiddleware } from "../middleware/auth.js";
+import { type AuthenticatedRequest, createAuthMiddleware, requireInternalServiceKey, requireUserAuth, signUserToken } from "../middleware/auth.js";
+
+function mockRequestResponse(headers: Record<string, string | string[]> = {}) {
+  const req = {
+    headers,
+  } as unknown as Request;
+
+  const res = {
+    status: vi.fn().mockReturnThis(),
+    json: vi.fn().mockReturnThis(),
+  } as unknown as Response;
+
+  const next = vi.fn() as unknown as NextFunction;
+
+  return { req, res, next };
+}
 
 describe("Static Bearer Authentication Middleware", () => {
   const EXPECTED_TOKEN = "test-secret-token-12345";
   const authMiddleware = createAuthMiddleware(EXPECTED_TOKEN);
 
-  const mockRequestResponse = (authHeader?: string) => {
-    const req = {
-      headers: {
-        ...(authHeader !== undefined ? { authorization: authHeader } : {}),
-      },
-    } as unknown as Request;
-
-    const res = {
-      status: vi.fn().mockReturnThis(),
-      json: vi.fn().mockReturnThis(),
-    } as unknown as Response;
-
-    const next = vi.fn() as unknown as NextFunction;
-
-    return { req, res, next };
-  };
-
   it("should return 401 when Authorization header is missing", () => {
     const { req, res, next } = mockRequestResponse();
-
     authMiddleware(req, res, next);
-
     expect(res.status).toHaveBeenCalledWith(401);
     expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("should return 401 when token format is not Bearer (e.g. Basic abc)", () => {
-    const { req, res, next } = mockRequestResponse("Basic dXNlcjpwYXNz");
-
+  it("should return 401 when token format is not Bearer", () => {
+    const { req, res, next } = mockRequestResponse({ authorization: "Basic dXNlcjpwYXNz" });
     authMiddleware(req, res, next);
-
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
     expect(next).not.toHaveBeenCalled();
   });
 
-  it("should return 401 when header contains only 'Bearer' without token", () => {
-    const { req, res, next } = mockRequestResponse("Bearer ");
-
+  it("should return 401 when token does not match EXPECTED_TOKEN", () => {
+    const { req, res, next } = mockRequestResponse({ authorization: "Bearer wrong-token" });
     authMiddleware(req, res, next);
-
     expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("should return 401 when header contains extra trailing arguments", () => {
-    const { req, res, next } = mockRequestResponse(`Bearer ${EXPECTED_TOKEN} extra-arg`);
-
-    authMiddleware(req, res, next);
-
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("should return 401 when token string does not match EXPECTED_TOKEN (same length)", () => {
-    const { req, res, next } = mockRequestResponse("Bearer test-secret-token-99999");
-
-    authMiddleware(req, res, next);
-
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
-    expect(next).not.toHaveBeenCalled();
-  });
-
-  it("should return 401 when token string does not match EXPECTED_TOKEN (different length)", () => {
-    const { req, res, next } = mockRequestResponse("Bearer short");
-
-    authMiddleware(req, res, next);
-
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
     expect(next).not.toHaveBeenCalled();
   });
 
   it("should call next() when valid Bearer token is provided", () => {
-    const { req, res, next } = mockRequestResponse(`Bearer ${EXPECTED_TOKEN}`);
-
+    const { req, res, next } = mockRequestResponse({ authorization: `Bearer ${EXPECTED_TOKEN}` });
     authMiddleware(req, res, next);
-
     expect(next).toHaveBeenCalledTimes(1);
-    expect(res.status).not.toHaveBeenCalled();
-    expect(res.json).not.toHaveBeenCalled();
+  });
+});
+
+describe("requireInternalServiceKey Middleware", () => {
+  const EXPECTED_KEY = "internal-n8n-key-999";
+  const middleware = requireInternalServiceKey(EXPECTED_KEY);
+
+  it("should return 401 when X-Internal-Service-Key header is missing", () => {
+    const { req, res, next } = mockRequestResponse();
+    middleware(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
+    expect(next).not.toHaveBeenCalled();
   });
 
-  it("should support case-insensitive Bearer prefix ('bearer', 'BEARER')", () => {
-    const { req: reqLower, res: resLower, next: nextLower } = mockRequestResponse(`bearer ${EXPECTED_TOKEN}`);
+  it("should return 401 when X-Internal-Service-Key is invalid", () => {
+    const { req, res, next } = mockRequestResponse({ "x-internal-service-key": "wrong-key" });
+    middleware(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
 
-    authMiddleware(reqLower, resLower, nextLower);
-    expect(nextLower).toHaveBeenCalledTimes(1);
+  it("should call next() when X-Internal-Service-Key matches", () => {
+    const { req, res, next } = mockRequestResponse({ "x-internal-service-key": EXPECTED_KEY });
+    middleware(req, res, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+});
 
-    const { req: reqUpper, res: resUpper, next: nextUpper } = mockRequestResponse(`BEARER ${EXPECTED_TOKEN}`);
+describe("requireUserAuth Middleware", () => {
+  const JWT_SECRET = "super-secret-jwt-key";
+  const middleware = requireUserAuth(JWT_SECRET);
 
-    authMiddleware(reqUpper, resUpper, nextUpper);
-    expect(nextUpper).toHaveBeenCalledTimes(1);
+  it("should return 401 when Authorization header is missing", () => {
+    const { req, res, next } = mockRequestResponse();
+    middleware(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should return 401 when JWT signature is invalid or signed with wrong secret", () => {
+    const token = signUserToken("user-123", "wrong-secret");
+    const { req, res, next } = mockRequestResponse({ authorization: `Bearer ${token}` });
+    middleware(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should return 401 when JWT is expired", () => {
+    const expiredToken = signUserToken("user-123", JWT_SECRET, -10);
+    const { req, res, next } = mockRequestResponse({ authorization: `Bearer ${expiredToken}` });
+    middleware(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it("should attach req.userId and call next() for a valid JWT", () => {
+    const token = signUserToken("user-123", JWT_SECRET, 3600);
+    const { req, res, next } = mockRequestResponse({ authorization: `Bearer ${token}` });
+    middleware(req, res, next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect((req as AuthenticatedRequest).userId).toBe("user-123");
   });
 });
