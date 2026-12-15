@@ -19,7 +19,7 @@ export type GeminiExtraction = z.infer<typeof GeminiExtractionSchema>;
 export interface OpenRouterChatClientLike {
   chat: {
     completions: {
-      create(params: Record<string, unknown>): Promise<{
+      create(params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming): Promise<{
         choices: Array<{ message?: { content?: string | null } }>;
       }>;
     };
@@ -114,7 +114,10 @@ export async function extractMediaInsights(input: ExtractMediaInput, client: Ope
     model,
     messages: [
       { role: "system", content: STATIC_SYSTEM_INSTRUCTION },
-      { role: "user", content: userContentParts },
+      {
+        role: "user",
+        content: userContentParts as unknown as OpenAI.Chat.Completions.ChatCompletionContentPart[],
+      },
     ],
     response_format: {
       type: "json_schema",

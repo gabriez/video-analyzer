@@ -1,11 +1,8 @@
-import "reflect-metadata";
-
 import { getConfig } from "./config.js";
-import AppDataSource, { initializeDatabase } from "./database/appDataSource.js";
+import { createReadWriteDb, runSqliteMigrations } from "./database/sqlite.js";
 import { logger } from "./logger.js";
-import { getAiClients } from "./services/aiClients.js";
-import { getResumeDatabaseService } from "./services/database/resumeDatabaseService.js";
-import { WorkerDispatcher } from "./services/workerDispatcher.js";
+import { createOpenRouterClient } from "./services/geminiService.js";
+import { LinkWorkerDispatcher } from "./services/linkPipelineWorker.js";
 
 async function main() {
   const config = getConfig();
@@ -15,50 +12,47 @@ async function main() {
     {
       maxConcurrency: config.MAX_CONCURRENT_JOBS,
       tempDir: config.TEMP_DIR,
-      whisperModel: config.WHISPER_MODEL,
-      visionModel: config.OPENROUTER_MODEL,
-      logLevel: config.LOG_LEVEL,
+      databasePath: config.DATABASE_PATH,
+      model: config.OPENROUTER_MODEL,
+      embeddingModel: config.OPENROUTER_EMBEDDING_MODEL,
     },
     `Starting Video Analyzer Background Worker (Max Concurrency: ${config.MAX_CONCURRENT_JOBS})`,
   );
 
   try {
-    await initializeDatabase();
-    workerLogger.info(
+    const db = createReadWriteDb(config.DATABASE_PATH);
+    runSqliteMigrations(db);
+
+    const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
+
+    const dispatcher = new LinkWorkerDispatcher(
+      db,
       {
-        database: config.DB_DATABASE,
-        mode: "SQLite WAL",
+        tempDir: config.TEMP_DIR,
+        encryptionKey: config.ENCRYPTION_KEY,
+        maxVideoDurationSeconds: config.MAX_VIDEO_DURATION_SECONDS,
+        maxVideoSizeMb: config.MAX_VIDEO_SIZE_MB,
+        openRouterModel: config.OPENROUTER_MODEL,
+        openRouterEmbeddingModel: config.OPENROUTER_EMBEDDING_MODEL,
+        openRouterClient,
+        logger: workerLogger,
       },
-      "Worker database connected successfully",
+      config.MAX_CONCURRENT_JOBS,
     );
-
-    // Persistent clients and database service instance
-    const databaseService = getResumeDatabaseService(AppDataSource);
-    const aiClients = getAiClients();
-
-    const dispatcher = new WorkerDispatcher({
-      databaseService,
-      aiClients,
-      maxConcurrency: config.MAX_CONCURRENT_JOBS,
-      tempDir: config.TEMP_DIR,
-      logger: workerLogger,
-    });
 
     const shutdown = async (signal: string) => {
       workerLogger.info(`Received ${signal}. Gracefully stopping worker...`);
       await dispatcher.stop();
-      if (AppDataSource.isInitialized) {
-        await AppDataSource.destroy();
-      }
+      db.close();
       workerLogger.info("Worker stopped cleanly.");
       process.exit(0);
     };
 
-    process.on("SIGINT", () => shutdown("SIGINT"));
-    process.on("SIGTERM", () => shutdown("SIGTERM"));
+    process.on("SIGINT", () => void shutdown("SIGINT"));
+    process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
     dispatcher.start();
-    workerLogger.info("Background dispatcher running and listening for jobs...");
+    workerLogger.info("Background dispatcher running and listening for queued links...");
   } catch (error) {
     workerLogger.error({ err: error }, "Fatal error starting worker");
     process.exit(1);

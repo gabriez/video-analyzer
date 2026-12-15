@@ -360,3 +360,194 @@ describe("Background Worker & Pool Dispatcher Concurrency", () => {
     });
   });
 });
+
+describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
+  it("should process queued link end-to-end, index chunks/vec, sync GitHub/Mega, and clean up temp dir", async () => {
+    const crypto = await import("node:crypto");
+    const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
+    const { encryptSecret } = await import("../utils/crypto.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/linkPipelineWorker.js");
+
+    const encryptionKey = crypto.randomBytes(32).toString("hex");
+    const db = createReadWriteDb(":memory:");
+    runSqliteMigrations(db);
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "va-link-worker-"));
+
+    try {
+      db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-1", "u1@example.com", "pw");
+      db.prepare(
+        "INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run("conn-gh", "user-1", "github", "101", encryptSecret("gho_secret", encryptionKey), JSON.stringify({ repo: "octocat/vault" }));
+      db.prepare(
+        "INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json) VALUES (?, ?, ?, ?, ?, ?)",
+      ).run(
+        "conn-mega",
+        "user-1",
+        "mega",
+        "mega@example.com",
+        encryptSecret(JSON.stringify({ sid: "s1" }), encryptionKey),
+        JSON.stringify({ mega_folder: "/Vault" }),
+      );
+      db.prepare("INSERT INTO oauth_connections (id, user_id, provider, external_id, metadata_json) VALUES (?, ?, ?, ?, ?)").run(
+        "conn-tg",
+        "user-1",
+        "telegram",
+        "555444333",
+        "{}",
+      );
+
+      db.prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)").run(
+        "link-1",
+        "user-1",
+        "youtube",
+        "https://www.youtube.com/watch?v=abc",
+        "queued",
+      );
+
+      const claimed = claimNextQueuedLink(db);
+      expect(claimed?.id).toBe("link-1");
+      expect(claimed?.status).toBe("processing");
+      expect(claimNextQueuedLink(db)).toBeNull();
+      if (!claimed) throw new Error("Expected claimed job");
+
+      const jobDir = path.join(tmpRoot, "link-1");
+      fs.mkdirSync(jobDir, { recursive: true });
+      const webhookCalls: unknown[] = [];
+
+      await processAnalyzedLinkJob(db, claimed, {
+        tempDir: tmpRoot,
+        encryptionKey,
+        openRouterClient: {
+          chat: { completions: { create: vi.fn() } },
+          embeddings: { create: vi.fn() },
+        },
+        ingestMediaFn: async () => ({ kind: "video", filePath: path.join(jobDir, "input.mp4") }),
+        normalizeVideoFn: async (_in, out) => out,
+        extractInsightsFn: async () => ({
+          title: "WAL Mode Guide",
+          category: "engineering",
+          tags: ["sqlite"],
+          creator: "@dev",
+          tldr: "Use WAL mode.",
+          on_screen_text: ["WAL"],
+          key_takeaways: ["Fast reads"],
+          critical_nuance: "Needs busy_timeout.",
+        }),
+        embedChunksFn: async (chunks) =>
+          chunks.map((c) => ({
+            ...c,
+            embedding: new Float32Array(768).fill(0.1),
+          })),
+        pushGitHubFn: async () => ({ github_path: "youtube/engineering/wal-mode-guide.md", github_commit_sha: "sha123" }),
+        pushMegaFn: async () => ({ mega_file_id: "mega-id-1" }),
+        sendWebhookFn: async (_db, payload) => {
+          webhookCalls.push(payload);
+          return { success: true, attempts: 1 };
+        },
+      });
+
+      const updated = db.prepare("SELECT * FROM analyzed_links WHERE id = ?").get("link-1") as Record<string, unknown>;
+      expect(updated.status).toBe("completed");
+      expect(updated.title).toBe("WAL Mode Guide");
+      expect(updated.github_path).toBe("youtube/engineering/wal-mode-guide.md");
+      expect(updated.github_commit_sha).toBe("sha123");
+      expect(updated.mega_file_id).toBe("mega-id-1");
+
+      const chunkCount = (db.prepare("SELECT COUNT(*) as c FROM note_chunks WHERE link_id = ?").get("link-1") as { c: number }).c;
+      expect(chunkCount).toBe(4);
+      expect(fs.existsSync(jobDir)).toBe(false);
+      expect(webhookCalls).toHaveLength(1);
+    } finally {
+      db.close();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("should mark job failed, clean up temp dir on error, and retry webhook with backoff", async () => {
+    const crypto = await import("node:crypto");
+    const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/linkPipelineWorker.js");
+    const { sendAnalysisCompletedWebhook } = await import("../services/webhookService.js");
+
+    const encryptionKey = crypto.randomBytes(32).toString("hex");
+    const db = createReadWriteDb(":memory:");
+    runSqliteMigrations(db);
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "va-link-fail-"));
+
+    try {
+      db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-1", "u1@example.com", "pw");
+      db.prepare("INSERT INTO oauth_connections (id, user_id, provider, external_id, metadata_json) VALUES (?, ?, ?, ?, ?)").run(
+        "conn-tg",
+        "user-1",
+        "telegram",
+        "555444333",
+        "{}",
+      );
+      db.prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)").run(
+        "link-fail",
+        "user-1",
+        "youtube",
+        "https://www.youtube.com/watch?v=fail",
+        "queued",
+      );
+
+      const claimed = claimNextQueuedLink(db);
+      if (!claimed) throw new Error("Expected claimed job");
+      const jobDir = path.join(tmpRoot, "link-fail");
+      fs.mkdirSync(jobDir, { recursive: true });
+
+      await processAnalyzedLinkJob(db, claimed, {
+        tempDir: tmpRoot,
+        encryptionKey,
+        openRouterClient: {
+          chat: { completions: { create: vi.fn() } },
+          embeddings: { create: vi.fn() },
+        },
+        ingestMediaFn: async () => {
+          throw new Error("yt-dlp failed: 404");
+        },
+        sendWebhookFn: async () => ({ success: true, attempts: 1 }),
+      });
+
+      const failedRow = db.prepare("SELECT status, error_message FROM analyzed_links WHERE id = ?").get("link-fail") as {
+        status: string;
+        error_message: string;
+      };
+      expect(failedRow.status).toBe("failed");
+      expect(failedRow.error_message).toContain("yt-dlp failed: 404");
+      expect(fs.existsSync(jobDir)).toBe(false);
+
+      // Verify webhook retry with backoff
+      const postFn = vi.fn().mockRejectedValueOnce(new Error("ECONNREFUSED")).mockResolvedValueOnce({ status: 200 });
+
+      const webhookResult = await sendAnalysisCompletedWebhook(
+        db,
+        {
+          userId: "user-1",
+          linkId: "link-fail",
+          title: null,
+          summaryTldr: null,
+          githubPath: null,
+          githubCommitSha: null,
+          status: "failed",
+          errorMessage: "yt-dlp failed: 404",
+        },
+        {
+          webhookUrl: "http://n8n:5678",
+          internalServiceKey: "secret-key",
+          baseDelayMs: 1,
+          maxDelayMs: 5,
+          sleepFn: async () => {},
+          postFn,
+        },
+      );
+
+      expect(webhookResult).toEqual({ success: true, attempts: 2 });
+      expect(postFn).toHaveBeenCalledTimes(2);
+    } finally {
+      db.close();
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});

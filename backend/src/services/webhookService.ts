@@ -148,3 +148,105 @@ export async function sendWebhookNotification(payload: WebhookPayload, options: 
 
   throw new WebhookDeliveryError(`Failed to deliver webhook to ${webhookUrl} after ${maxAttempts} attempts. Last error: ${errorMessage}`, lastError);
 }
+
+export interface AnalysisCompletedWebhookInput {
+  userId: string;
+  linkId: string;
+  title: string | null;
+  summaryTldr: string | null;
+  githubPath: string | null;
+  githubCommitSha: string | null;
+  status: "completed" | "failed";
+  errorMessage: string | null;
+}
+
+export interface AnalysisCompletedWebhookOptions {
+  webhookUrl?: string;
+  internalServiceKey?: string;
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  requestTimeoutMs?: number;
+  sleepFn?: (ms: number) => Promise<void>;
+  postFn?: (url: string, data: unknown, config: { headers: Record<string, string>; timeout: number }) => Promise<{ status: number }>;
+}
+
+/**
+ * Resolves `telegram_chat_id` for the user from `oauth_connections` and delivers
+ * `POST /webhook/analysis-completed` to n8n with `X-Internal-Service-Key` and exponential backoff.
+ */
+export async function sendAnalysisCompletedWebhook(
+  db: import("better-sqlite3").Database,
+  input: AnalysisCompletedWebhookInput,
+  options: AnalysisCompletedWebhookOptions = {},
+): Promise<WebhookDeliveryResult & { skipped?: boolean }> {
+  const tgRow = db.prepare("SELECT external_id FROM oauth_connections WHERE user_id = ? AND provider = 'telegram'").get(input.userId) as
+    | { external_id: string | null }
+    | undefined;
+
+  if (!tgRow?.external_id) {
+    return { success: true, attempts: 0, skipped: true };
+  }
+
+  let webhookUrl = options.webhookUrl;
+  let internalServiceKey = options.internalServiceKey;
+
+  if (!webhookUrl || !internalServiceKey) {
+    try {
+      const config = getConfig();
+      webhookUrl = webhookUrl ?? config.WEBHOOK_URL;
+      internalServiceKey = internalServiceKey ?? config.INTERNAL_SERVICE_KEY;
+    } catch {
+      // Options may override in tests
+    }
+  }
+
+  if (!webhookUrl) {
+    return { success: true, attempts: 0, skipped: true };
+  }
+
+  const targetUrl = webhookUrl.endsWith("/webhook/analysis-completed") ? webhookUrl : `${webhookUrl.replace(/\/+$/, "")}/webhook/analysis-completed`;
+
+  const maxAttempts = options.maxAttempts ?? 5;
+  const baseDelayMs = options.baseDelayMs ?? 2000;
+  const maxDelayMs = options.maxDelayMs ?? 300_000;
+  const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
+  const sleep = options.sleepFn ?? defaultSleep;
+  const postFn = options.postFn ?? ((url, data, cfg) => axios.post(url, data, cfg));
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(internalServiceKey ? { "X-Internal-Service-Key": internalServiceKey } : {}),
+  };
+
+  const payload = {
+    telegram_chat_id: tgRow.external_id,
+    link_id: input.linkId,
+    title: input.title,
+    summary_tldr: input.summaryTldr,
+    github_path: input.githubPath,
+    github_commit_sha: input.githubCommitSha,
+    status: input.status,
+    error_message: input.errorMessage,
+  };
+
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await postFn(targetUrl, payload, { headers, timeout: requestTimeoutMs });
+      if (response.status >= 200 && response.status < 300) {
+        return { success: true, attempts: attempt };
+      }
+      lastError = new Error(`Unexpected HTTP status ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+
+    if (attempt < maxAttempts) {
+      const delay = calculateBackoffDelay(attempt, baseDelayMs, maxDelayMs);
+      await sleep(delay);
+    }
+  }
+
+  throw new WebhookDeliveryError(`Failed to deliver analysis-completed webhook to ${targetUrl} after ${maxAttempts} attempts`, lastError);
+}
