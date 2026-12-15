@@ -131,4 +131,59 @@ describe("Media Probing and Extraction Services (FFprobe & FFmpeg)", () => {
       await expect(extractFrames(corruptVideoPath, framesDir, "1")).rejects.toThrowError(MediaExtractionError);
     });
   });
+
+  describe("mediaNormalizer (normalizeVideo & cleanupJobWorkspace)", () => {
+    it("should normalize video with audio to <=720p width, 1 FPS, and mono audio", async () => {
+      const { normalizeVideo } = await import("../services/mediaNormalizer.js");
+      const outPath = path.join(outputDir, "normalized_with_audio.mp4");
+
+      await normalizeVideo(videoWithAudioPath, outPath);
+      expect(fs.existsSync(outPath)).toBe(true);
+
+      const probeJson = execSync(`ffprobe -v error -show_entries stream=codec_type,width,avg_frame_rate,channels -of json "${outPath}"`).toString();
+      const probe = JSON.parse(probeJson) as {
+        streams: Array<{ codec_type: string; width?: number; avg_frame_rate?: string; channels?: number }>;
+      };
+
+      const videoStream = probe.streams.find((s) => s.codec_type === "video");
+      const audioStream = probe.streams.find((s) => s.codec_type === "audio");
+
+      expect(videoStream).toBeDefined();
+      expect(videoStream?.width).toBeLessThanOrEqual(720);
+      expect(videoStream?.avg_frame_rate).toBe("1/1");
+      expect(audioStream).toBeDefined();
+      expect(audioStream?.channels).toBe(1);
+    });
+
+    it("should normalize silent video without audio stream gracefully", async () => {
+      const { normalizeVideo } = await import("../services/mediaNormalizer.js");
+      const outPath = path.join(outputDir, "normalized_silent.mp4");
+
+      await normalizeVideo(videoSilentPath, outPath);
+      expect(fs.existsSync(outPath)).toBe(true);
+
+      const probeJson = execSync(`ffprobe -v error -show_entries stream=codec_type,width,avg_frame_rate -of json "${outPath}"`).toString();
+      const probe = JSON.parse(probeJson) as {
+        streams: Array<{ codec_type: string; width?: number; avg_frame_rate?: string }>;
+      };
+
+      const videoStream = probe.streams.find((s) => s.codec_type === "video");
+      const audioStream = probe.streams.find((s) => s.codec_type === "audio");
+
+      expect(videoStream).toBeDefined();
+      expect(videoStream?.width).toBeLessThanOrEqual(720);
+      expect(videoStream?.avg_frame_rate).toBe("1/1");
+      expect(audioStream).toBeUndefined();
+    });
+
+    it("should clean up isolated job workspace directory", async () => {
+      const { cleanupJobWorkspace } = await import("../services/mediaNormalizer.js");
+      const jobDir = path.join(outputDir, "cleanup-job-1");
+      fs.mkdirSync(jobDir, { recursive: true });
+      fs.writeFileSync(path.join(jobDir, "temp.txt"), "data");
+
+      await cleanupJobWorkspace(jobDir);
+      expect(fs.existsSync(jobDir)).toBe(false);
+    });
+  });
 });
