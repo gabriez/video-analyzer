@@ -43,8 +43,9 @@ export const configSchema = z.object({
   INTERNAL_SERVICE_KEY: z.string().min(1, "INTERNAL_SERVICE_KEY is required"),
   JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
 
-  // Gemini AI
-  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  // OpenRouter / Gemini AI
+  GEMINI_API_KEY: optionalStringSchema,
+  OPENROUTER_EMBEDDING_MODEL: z.string().min(1).default("google/gemini-embedding-001"),
 
   // GitHub OAuth
   GITHUB_CLIENT_ID: optionalStringSchema,

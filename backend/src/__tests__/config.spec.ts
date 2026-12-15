@@ -8,7 +8,7 @@ describe("Configuration Module (Zod)", () => {
     ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     INTERNAL_SERVICE_KEY: "internal-n8n-secret-key",
     JWT_SECRET: "portal-jwt-secret-key",
-    GEMINI_API_KEY: "gemini-api-key-123",
+    OPENROUTER_API_KEY: "openrouter-api-key-123",
   };
 
   it("should parse minimal valid configuration with sensible defaults", () => {
@@ -19,7 +19,8 @@ describe("Configuration Module (Zod)", () => {
     expect(config.ENCRYPTION_KEY).toBe(minimalValidEnv.ENCRYPTION_KEY);
     expect(config.INTERNAL_SERVICE_KEY).toBe("internal-n8n-secret-key");
     expect(config.JWT_SECRET).toBe("portal-jwt-secret-key");
-    expect(config.GEMINI_API_KEY).toBe("gemini-api-key-123");
+    expect(config.OPENROUTER_API_KEY).toBe("openrouter-api-key-123");
+    expect(config.OPENROUTER_EMBEDDING_MODEL).toBe("google/gemini-embedding-001");
     expect(config.MAX_VIDEO_DURATION_SECONDS).toBe(600);
     expect(config.MAX_VIDEO_SIZE_MB).toBe(150);
     expect(config.GITHUB_CLIENT_ID).toBeUndefined();
@@ -98,7 +99,6 @@ describe("Configuration Module (Zod)", () => {
     expect(() => createConfig({ ...minimalValidEnv, ENCRYPTION_KEY: "too-short" })).toThrowError(ZodError);
     expect(() => createConfig({ ...minimalValidEnv, INTERNAL_SERVICE_KEY: undefined })).toThrowError(ZodError);
     expect(() => createConfig({ ...minimalValidEnv, JWT_SECRET: undefined })).toThrowError(ZodError);
-    expect(() => createConfig({ ...minimalValidEnv, GEMINI_API_KEY: undefined })).toThrowError(ZodError);
   });
 
   it("should fail when PORT or guardrails are invalid", () => {
