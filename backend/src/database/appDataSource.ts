@@ -1,24 +1,31 @@
 import "reflect-metadata";
+import fs from "node:fs";
+import path from "node:path";
 
 import { DataSource } from "typeorm";
 
 import { dataSourceOptionsCommon } from "./databaseConfig.js";
 import { CoreSchema1797397133574 } from "./migrations/1797397133574-coreSchema.js";
+import { VirtualTables1797397133575 } from "./migrations/1797397133575-virtualTables.js";
 
 const AppDataSource = new DataSource({
   ...dataSourceOptionsCommon,
-  migrations: [CoreSchema1797397133574],
+  migrations: [CoreSchema1797397133574, VirtualTables1797397133575],
 });
 
 /**
  * Creates a TypeORM DataSource for a specific SQLite path (or `:memory:`).
  */
 export function createSqliteDataSource(databasePath: string): DataSource {
+  if (databasePath !== ":memory:") {
+    fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  }
+
   return new DataSource({
     ...dataSourceOptionsCommon,
-    type: "sqlite",
+    type: "better-sqlite3",
     database: databasePath,
-    migrations: [CoreSchema1797397133574],
+    migrations: [CoreSchema1797397133574, VirtualTables1797397133575],
   });
 }
 

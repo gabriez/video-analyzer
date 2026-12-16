@@ -1,6 +1,6 @@
 import { createApp } from "./app.js";
 import { getConfig } from "./config.js";
-import AppDataSource, { createSqliteDataSource, initializeDatabase } from "./database/appDataSource.js";
+import { createSqliteDataSource } from "./database/appDataSource.js";
 import { createReadWriteDb } from "./database/sqlite.js";
 import { logger } from "./logger.js";
 import { createOpenRouterClient } from "./services/ai/geminiService.js";
@@ -13,6 +13,7 @@ const main = async () => {
 
   const dataSource = createSqliteDataSource(config.DATABASE_PATH);
   await dataSource.initialize();
+  await dataSource.runMigrations();
 
   const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
 
@@ -46,7 +47,6 @@ const main = async () => {
   const host = config.HOST;
 
   try {
-    await initializeDatabase();
     apiLogger.info(
       {
         databasePath: config.DATABASE_PATH,
@@ -73,9 +73,6 @@ const main = async () => {
         sqliteDb.close();
         if (dataSource.isInitialized) {
           await dataSource.destroy();
-        }
-        if (AppDataSource.isInitialized) {
-          await AppDataSource.destroy();
         }
         apiLogger.info("API server stopped cleanly.");
         process.exit(0);

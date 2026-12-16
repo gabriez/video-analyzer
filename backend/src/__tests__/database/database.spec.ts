@@ -38,7 +38,25 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
 
   it("should initialize the SQLite data source successfully", () => {
     expect(dataSource.isInitialized).toBe(true);
-    expect(dataSource.options.type).toBe("sqlite");
+    expect(dataSource.options.type).toBe("better-sqlite3");
+  });
+
+  it("should create note_chunks_fts and note_chunks_vec via TypeORM migrations", async () => {
+    const migDir = fs.mkdtempSync(path.join(os.tmpdir(), "db-migrations-test-"));
+    const migDs = createSqliteDataSource(path.join(migDir, "migrated.db"));
+    try {
+      await migDs.initialize();
+      await migDs.runMigrations();
+      const tables = (await migDs.query(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('note_chunks_fts', 'note_chunks_vec')",
+      )) as Array<{ name: string }>;
+      expect(tables.map((t) => t.name).sort()).toEqual(["note_chunks_fts", "note_chunks_vec"]);
+    } finally {
+      if (migDs.isInitialized) {
+        await migDs.destroy();
+      }
+      fs.rmSync(migDir, { recursive: true, force: true });
+    }
   });
 
   it("should confirm WAL mode pragma is active on SQLite", async () => {

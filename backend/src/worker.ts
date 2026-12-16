@@ -25,6 +25,7 @@ async function main() {
 
     const dataSource = createSqliteDataSource(config.DATABASE_PATH);
     await dataSource.initialize();
+    await dataSource.runMigrations();
 
     const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
 
