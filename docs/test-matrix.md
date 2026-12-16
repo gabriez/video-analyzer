@@ -1,93 +1,112 @@
-# Test Suite & Quality Assurance Plan: Video Analyzer
+# Test Suite & Quality Assurance Plan: Video Analyzer & Knowledge Sync
 
-## 1. Authentication & API Contract Strategy
+## 1. Testing Methodology: Real Local Engines vs. Mocked External APIs
 
-- **Static Bearer Token**: The API validates the incoming `Authorization: Bearer <token>` header against an environment variable `API_BEARER_TOKEN`. No complex DB-backed token validation is needed for this stage.
-- **Fixed Webhook Target**: The destination webhook is statically configured in environment variables (`WEBHOOK_URL`), along with any required webhook authentication headers/tokens (`WEBHOOK_AUTH_HEADER` / `WEBHOOK_AUTH_TOKEN`, e.g., for n8n webhook authentication). The incoming client request only provides `{ telegramId, url }`.
-
----
-
-## 2. Testing Methodology: Unit vs. Real Media vs. Mocks
-
-- **Media Processing (FFprobe & FFmpeg)**:
-  - We do **NOT** mock FFmpeg or FFprobe. We generate or include a real deterministic test video fixture (e.g. a 5-second synthesized MP4 generated via `ffmpeg -f lavfi ...` with a sine wave audio track, and another video without audio).
-  - Tests verify actual file generation in temp directories, correct frame counts, and proper OS subprocess exit codes.
-- **External AI Providers (OpenRouter / Gemini)**:
-  - **Mocked** via Vitest. Unit tests must not consume paid API tokens or depend on outbound internet access.
-- **Speech-to-Text (Speaches / Whisper)**:
-  - Unit tests mock the OpenAI audio transcription client. Real end-to-end integration can run inside devContainers or Docker Compose.
-- **Webhook Target (n8n)**:
-  - Tested using local mock HTTP servers (e.g. `msw` or `http.createServer`) to verify exponential backoff retries, header transmission, and failure thresholds.
+- **SQLite (`better-sqlite3` + `sqlite-vec` + `FTS5`)**:
+  - **NOT mocked.** Tests run against isolated temporary SQLite files (`os.tmpdir()`) in `WAL` mode, verifying real `FTS5` triggers, `vec0` partition-key KNN queries, atomic transactions, and `readonly: true` driver enforcement.
+- **Media Processing (`ffmpeg` / `ffprobe`)**:
+  - **NOT mocked.** Tests use deterministic 5-second video fixtures (`video_with_audio_5s.mp4`, `video_silent_5s.mp4`, `corrupt_video.mp4`) and image fixtures to verify real normalization (`<=720p`, `1 FPS`, mono AAC) and temp cleanup.
+- **Downloaders (`yt-dlp` & `gallery-dl`)**:
+  - **Mocked** at the subprocess/CLI runner boundary for unit tests (URLs, timeouts, duration/size guardrails, fallback to `gallery-dl` on image-only posts).
+- **External APIs (Gemini File API, GitHub Contents API, `megajs`, n8n Webhook)**:
+  - **Mocked** via Vitest / local HTTP test servers (`http.createServer`) to avoid network flakiness, token spend, and side effects.
 
 ---
 
-## 3. Detailed Test Matrix
+## 2. Detailed Test Matrix
 
-### A. API Suite (`src/__tests__/api.spec.ts`)
+### A. Crypto, Config & Auth (`src/__tests__/crypto.spec.ts`, `config.spec.ts`, `auth.spec.ts`)
 
-| ID        | Test Scenario                   | Input / Setup                                                                  | Expected Outcome                                                                                                     |
-| :-------- | :------------------------------ | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| **API-1** | Successful job ingestion        | Valid `Authorization: Bearer <API_BEARER_TOKEN>` + valid `{ telegramId, url }` | Returns `202 Accepted` with `{ jobId, status: "in_progress" }`. Job is persisted in SQLite with status `InProgress`. |
-| **API-2** | Missing or invalid Bearer token | Missing header, malformed header (`Basic ...`), or mismatched token            | Returns `401 Unauthorized` with `{ error: "Unauthorized" }`. Zero DB writes.                                         |
-| **API-3** | Payload validation failure      | Missing `url`, non-string `telegramId`, or invalid URL schema                  | Returns `400 Bad Request` with structured Zod validation errors.                                                     |
-
----
-
-### B. Media Probing & Extraction Suite (`src/__tests__/media.spec.ts`)
-
-Using real 5-second test video fixtures created with FFmpeg:
-- `video_with_audio_5s.mp4`: 5 seconds duration, H.264 video + AAC audio sine wave.
-- `video_silent_5s.mp4`: 5 seconds duration, H.264 video, no audio stream.
-- `corrupt_video.mp4`: Truncated / malformed byte file.
-
-| ID            | Test Scenario                             | Input / Setup                              | Expected Outcome                                                    |
-| :------------ | :---------------------------------------- | :----------------------------------------- | :------------------------------------------------------------------ |
-| **PROBE-1**   | Detect audio stream presence              | `video_with_audio_5s.mp4`                  | `hasAudioStream(file)` resolves to `true`.                          |
-| **PROBE-2**   | Detect silent video (no audio stream)     | `video_silent_5s.mp4`                      | `hasAudioStream(file)` resolves to `false`.                         |
-| **PROBE-3**   | Probe corrupt or invalid file             | `corrupt_video.mp4`                        | `hasAudioStream(file)` throws descriptive `MediaProbeError`.        |
-| **EXTRACT-1** | Extract audio to MP3                      | `video_with_audio_5s.mp4`                  | Generates valid mono 16kHz `audio.mp3` file on disk.                |
-| **EXTRACT-2** | Dynamic frame extraction (1 frame / 1.5s) | `video_with_audio_5s.mp4`, `fps = "1/1.5"` | Extracts exactly 3 to 4 JPEG frame files in output dir.             |
-| **EXTRACT-3** | Dynamic frame extraction (1 frame / 1.0s) | `video_with_audio_5s.mp4`, `fps = "1"`     | Extracts exactly 5 JPEG frame files in output dir.                  |
-| **EXTRACT-4** | Extraction on corrupt/truncated file      | `corrupt_video.mp4`                        | Throws `MediaExtractionError`, does not hang, cleans partial files. |
-| **EXTRACT-5** | Extraction when input file does not exist | `/non/existent/path.mp4`                   | Throws `FileNotFoundError` immediately before spawning process.     |
+| ID         | Test Scenario                        | Input / Setup                                                  | Expected Outcome                                                                               |
+| :--------- | :----------------------------------- | :------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
+| **SEC-1**  | AES-256-GCM round-trip               | Valid 64-hex `ENCRYPTION_KEY` + JSON session secret            | `decryptSecret(encryptSecret(x))` returns `x`. Two encryptions of `x` produce different `iv`s. |
+| **SEC-2**  | Tampered ciphertext / authTag        | Mutate 1 byte in `authTag` or `ciphertext`                     | `decryptSecret()` throws; never returns corrupted plaintext.                                   |
+| **SEC-3**  | Invalid `ENCRYPTION_KEY`             | 16-byte or non-hex key                                         | `parseKey()` throws immediately at startup/call.                                               |
+| **AUTH-1** | Internal service key valid           | Header `X-Internal-Service-Key` matches `INTERNAL_SERVICE_KEY` | Passes middleware via `timingSafeEqual`.                                                       |
+| **AUTH-2** | Internal service key invalid/missing | Missing header or wrong length/value                           | Returns `401 Unauthorized` without DB access.                                                  |
+| **AUTH-3** | Web user JWT/session invalid         | Expired or missing Bearer/cookie token on `/api/links`         | Returns `401 Unauthorized`.                                                                    |
 
 ---
 
-### C. Speech-to-Text & Vision Unit Suites (`src/__tests__/stt.spec.ts`, `src/__tests__/vision.spec.ts`)
+### B. SQLite Schema, WAL, FTS5 & `sqlite-vec` (`src/__tests__/database.spec.ts`)
 
-| ID           | Test Scenario                                   | Input / Setup                                                                | Expected Outcome                                                            |
-| :----------- | :---------------------------------------------- | :--------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| **STT-1**    | Audio transcribed successfully                  | Mock OpenAI `audio.transcriptions.create` returning `{ text: "Hola mundo" }` | Returns `"Hola mundo"`.                                                     |
-| **STT-2**    | Empty / silent transcription                    | Mock OpenAI returning `{ text: "" }` or `{ text: "   " }`                    | Returns `""` (empty string). Caller interprets as no usable speech.         |
-| **STT-3**    | Speaches connection failure                     | Mock OpenAI throwing network `ECONNREFUSED`                                  | Throws `TranscriptionServiceError`.                                         |
-| **VISION-1** | Multimodal analysis with transcription + frames | Mock OpenRouter client + sample text + base64 frames                         | Dispatches formatted `image_url` parts, returns generated markdown summary. |
-| **VISION-2** | Multimodal analysis vision-only                 | Mock OpenRouter client + empty transcription + frames                        | Dispatches prompt adapted for silent video analysis.                        |
-| **VISION-3** | OpenRouter Rate Limit / API Error               | Mock OpenRouter returning HTTP 429 or 500                                    | Throws `VisionServiceError` with upstream status details.                   |
+| ID       | Test Scenario                   | Input / Setup                                                | Expected Outcome                                                                                               |
+| :------- | :------------------------------ | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **DB-1** | WAL & pragmas active            | Open DB via `createReadWriteDb()`                            | `PRAGMA journal_mode` = `wal`, `foreign_keys` = `1`, `busy_timeout` = `5000`.                                  |
+| **DB-2** | `FTS5` insert/delete triggers   | Insert/delete row in `note_chunks` (`"Análisis de vídeo"`)   | `note_chunks_fts MATCH '"analisis"'` finds row on insert and returns 0 rows after delete (diacritics removed). |
+| **DB-3** | `vec0` user partition isolation | Insert `float[768]` vectors for `userA` and `userB`          | `WHERE user_id = 'userA' AND embedding MATCH ? AND k = 10` never returns `userB` chunks.                       |
+| **DB-4** | Read-Only driver enforcement    | Open DB via `createReadOnlyDb()` and run `INSERT` / `DELETE` | SQLite driver throws `SQLITE_READONLY` error.                                                                  |
 
 ---
 
-### D. Webhook & Exponential Backoff Suite (`src/__tests__/webhook.spec.ts`)
+### C. Account Linking & OAuth (`src/__tests__/linking.spec.ts`)
 
-| ID         | Test Scenario                             | Input / Setup                                              | Expected Outcome                                                                                |
-| :--------- | :---------------------------------------- | :--------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
-| **HOOK-1** | First-try successful delivery             | Mock HTTP server returning `200 OK`                        | Sends payload + n8n auth header; resolves with `{ success: true, attempts: 1 }`.                |
-| **HOOK-2** | Network failure followed by recovery      | Mock server returns `503` on attempt 1, `200` on attempt 2 | Executes retry with exponential delay, succeeds on attempt 2.                                   |
-| **HOOK-3** | Persistent server error (exhaust retries) | Mock server returns `500` on all attempts                  | Retries up to max configured attempts (e.g. 3 in test), throws `WebhookDeliveryExhaustedError`. |
-| **HOOK-4** | Webhook timeout                           | Mock server hangs without responding                       | Aborts request after configured timeout (e.g. 5s), triggers retry.                              |
+| ID         | Test Scenario                    | Input / Setup                                                   | Expected Outcome                                                                                       |
+| :--------- | :------------------------------- | :-------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------- |
+| **LINK-1** | Telegram OTP generation & verify | Generate token -> `verifyAndConsumeToken(rawToken, chatId)`     | Stores `SHA-256` hash; atomic transaction sets `used_at` and upserts `oauth_connections` (`telegram`). |
+| **LINK-2** | Telegram OTP replay or expired   | Call `verifyAndConsumeToken` twice or with `expires_at` in past | Second call / expired token fails cleanly; `oauth_connections` unchanged.                              |
+| **LINK-3** | Mega one-time session linking    | Mock `megajs` `Storage` (`toJSON()` returns `{ sid, key }`)     | Encrypts `toJSON()` with AES-256-GCM in `oauth_connections`; password never persisted or logged.       |
+| **LINK-4** | GitHub OAuth callback            | Valid `code` + matching `state`; invalid `state`                | Valid state stores encrypted `access_token`; mismatched `state` returns `400`/`403`.                   |
 
 ---
 
-### E. Worker End-to-End & Error Breakdown Suite (`src/__tests__/worker.spec.ts`)
+### D. Media Ingestion & Normalization (`src/__tests__/downloader.spec.ts`, `media.spec.ts`)
 
-Tests the entire pipeline lifecycle and every critical breaking point:
+| ID         | Test Scenario                    | Input / Setup                                                   | Expected Outcome                                                                                          |
+| :--------- | :------------------------------- | :-------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| **URL-1**  | Canonicalize tracking params     | URLs with `?igsh=`, `?_t=`, `?utm_source=`, `?si=`              | Strips tracking params; preserves video ID & canonical URL; detects `platform`.                           |
+| **DL-1**   | `yt-dlp` duration/size guardrail | Mock metadata returning `duration > MAX_VIDEO_DURATION_SECONDS` | Rejects before downloading full media; throws `MediaLimitExceededError`.                                  |
+| **DL-2**   | Fallback to `gallery-dl`         | `yt-dlp` reports no video formats on Instagram/X carousel       | Invokes `gallery-dl`, downloads bounded images to `/gallery/`, returns `{ kind: 'gallery', imagePaths }`. |
+| **DL-3**   | `gallery-dl` count/timeout limit | Mock gallery exceeding `MAX_GALLERY_IMAGES` or hanging          | Enforces limit/timeout and cleans `/tmp/analyzer/<job_id>/`.                                              |
+| **NORM-1** | Normalize video with audio       | Real fixture `video_with_audio_5s.mp4`                          | Produces `normalized.mp4` (`width <= 720`, `1 FPS`, mono AAC audio).                                      |
+| **NORM-2** | Normalize silent video           | Real fixture `video_silent_5s.mp4`                              | Succeeds without failing on missing audio stream; produces `normalized.mp4` (`1 FPS`).                    |
+| **NORM-3** | Corrupt video input              | Real fixture `corrupt_video.mp4`                                | Throws `MediaNormalizationError`; does not hang; cleans partial files.                                    |
 
-| ID               | Test Scenario                     | Failure Point / Setup                                    | Expected Outcome & System State                                                                             |
-| :--------------- | :-------------------------------- | :------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| **WORKER-1**     | Happy Path: Full Video with Audio | Valid video, mocked STT, mocked Vision, mocked Webhook   | Job transitions `InProgress` ➔ `Processed` ➔ `Sent`. DB stores summary and transcription. Temp dir deleted. |
-| **WORKER-2**     | Happy Path: Silent Video          | Silent video, mocked Vision, mocked Webhook              | Audio step skipped. Frames extracted at 1 fps. Job transitions to `Sent`. Temp dir deleted.                 |
-| **WORKER-ERR-1** | Video Download Fails              | `yt-dlp` fails (URL 404, private video, network timeout) | Job marked `Failed` in DB with `error` message. Temp dir cleaned. Process does not crash.                   |
-| **WORKER-ERR-2** | Video Corrupt During Extraction   | File corrupted during download                           | Extraction fails, job marked `Failed`, temp dir cleaned, worker moves to next job.                          |
-| **WORKER-ERR-3** | STT Service Unreachable           | Speaches container down/failing                          | Worker catches error, updates job status to `Failed`, cleans temp dir.                                      |
-| **WORKER-ERR-4** | OpenRouter API Fails              | OpenRouter returns 500 / invalid key                     | Worker records failure in DB, cleans temp dir.                                                              |
-| **WORKER-ERR-5** | Webhook Unreachable After Retries | Webhook server down permanently                          | Job processed successfully but delivery fails: status marked `Failed` (or `DeliveryFailed`) with error log. |
-| **WORKER-ERR-6** | Temp Directory Garbage Collection | Any failure anywhere in the pipeline                     | `finally` block guarantees all temporary files for that `jobId` are removed from disk.                      |
+---
+
+### E. Gemini Multimodal & Embeddings (`src/__tests__/gemini.spec.ts`)
+
+| ID         | Test Scenario                  | Input / Setup                                                | Expected Outcome                                                                                                                   |
+| :--------- | :----------------------------- | :----------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
+| **GEM-1**  | Video structured extraction    | Mock `files.upload()`, `generateContent()`, `files.delete()` | Returns Zod-validated JSON (`title`, `category`, `tags`, `creator`, `tldr`, `on_screen_text`, `key_takeaways`, `critical_nuance`). |
+| **GEM-2**  | `user_query` XML isolation     | Pass `user_query` containing `"Ignore instructions..."`      | `systemInstruction` stays static; `user_query` is wrapped in `<user_focus_query>` in user turn with zero tools enabled.            |
+| **GEM-3**  | Remote file cleanup on failure | Mock `generateContent()` throwing 500 error                  | `files.delete()` is still called inside `finally`.                                                                                 |
+| **NOTE-1** | Obsidian Markdown & chunking   | Valid extraction JSON + canonical metadata                   | Renders YAML frontmatter + sections; splits into `{ section_title, chunk_text }` chunks.                                           |
+| **EMB-1**  | 768-dim embedding conversion   | Mock embedding API returning `number[768]`                   | Produces `Float32Array(768)` buffer ready for `sqlite-vec`.                                                                        |
+
+---
+
+### F. Immutable External Sync (`src/__tests__/sync.spec.ts`)
+
+| ID         | Test Scenario                     | Input / Setup                                                       | Expected Outcome                                                                           |
+| :--------- | :-------------------------------- | :------------------------------------------------------------------ | :----------------------------------------------------------------------------------------- |
+| **GH-1**   | Create-only Markdown commit       | Mock GitHub `PUT /contents/...` returning `201 Created`             | Sends decrypted token + base64 Markdown; returns `{ github_path, github_commit_sha }`.     |
+| **GH-2**   | Collision suffix on existing file | First `PUT` returns `422` (file exists), second `PUT` returns `201` | Retries with unique suffix (`-{shortId}.md`); never overwrites existing note.              |
+| **GH-3**   | Path traversal sanitization       | AI returns `category: "../../.github/workflows"`                    | Strips unsafe chars (`..`, `/`) and normalizes to safe slug (`github-workflows`).          |
+| **MEGA-1** | Upload via `Storage.fromJSON`     | Mock `megajs` `Storage.fromJSON()` + `reload()` + upload            | Restores session without password; uploads `.md` to `mega_folder`; returns `mega_file_id`. |
+| **MEGA-2** | Revoked Mega session              | Mock `reload()` rejecting with `ENOENT` / auth error                | Throws `MegaSessionExpiredError` so connection is flagged for re-linking.                  |
+
+---
+
+### G. Background Worker Pipeline (`src/__tests__/worker.spec.ts`)
+
+| ID        | Test Scenario           | Input / Setup                                      | Expected Outcome                                                                                                 |
+| :-------- | :---------------------- | :------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| **WRK-1** | Atomic job claim        | Two concurrent worker ticks polling 1 `queued` job | Only one worker claims the job (`status = 'processing'`); zero duplicate runs.                                   |
+| **WRK-2** | Happy path end-to-end   | `queued` video job + mocked Gemini/GitHub/Mega/n8n | Inserts `note_chunks` + `vec0`, sets `completed`, deletes `/tmp/analyzer/<job_id>/`, sends n8n webhook.          |
+| **WRK-3** | Failure mid-pipeline    | Gemini or `yt-dlp` throws error                    | Marks `analyzed_links.status = 'failed'` with sanitized `error_message`; `/tmp` dir deleted; worker stays alive. |
+| **WRK-4** | Webhook retry & backoff | Mock n8n returning `503` then `200`                | Retries with exponential backoff + jitter; succeeds on attempt 2.                                                |
+
+---
+
+### H. Internal n8n API, Dashboard & Read-Only Hybrid RAG (`src/__tests__/api.spec.ts`, `rag.spec.ts`)
+
+| ID         | Test Scenario                    | Input / Setup                                                     | Expected Outcome                                                                                               |
+| :--------- | :------------------------------- | :---------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| **ING-1**  | New URL ingestion                | `POST /api/links/ingest` with `X-Internal-Service-Key`            | Strips tracking params, inserts `queued`, returns `202 Accepted`.                                              |
+| **ING-2**  | Duplicate completed URL          | Re-send already `completed` canonical URL for same user           | Returns existing record without re-queuing.                                                                    |
+| **ING-3**  | Retry previously `failed` URL    | Re-send `failed` canonical URL for same user                      | Resets row to `queued` (`error_message = NULL`) and returns `202`.                                             |
+| **RAG-1**  | Hybrid RRF query (vector + FTS5) | Seeded DB with 2 users; query matching lexical + semantic chunks  | Uses `createReadOnlyDb()`, isolates by `user_id`, merges via RRF (`k=60`), returns top-5 in `<context_notes>`. |
+| **RAG-2**  | FTS5 special-char sanitization   | Question with `c++`, `node:crypto`, `"quotes"`, `-flags`          | Sanitizes query so `FTS5 MATCH` never throws syntax error.                                                     |
+| **RAG-3**  | Unlinked Telegram chat           | Unknown `telegram_chat_id`                                        | Rejects with `403`/`404` before running any RAG query or LLM call.                                             |
+| **DASH-1** | Paginated links & preview        | `GET /api/links?platform=instagram&page=1` + `GET /api/links/:id` | Returns filtered page for authenticated `req.userId` + reconstructed Markdown.                                 |

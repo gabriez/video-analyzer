@@ -1,0 +1,27 @@
+{
+  "name": "video-analyzer-obsidian-plugin",
+  "version": "0.1.0",
+  "description": "Obsidian plugin to sync analyzed video notes from the Video Analyzer backend",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "type-check": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest --run"
+  },
+  "keywords": [
+    "obsidian",
+    "video-analyzer",
+    "sync"
+  ],
+  "author": "Gabriel Torres",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^25.2.3",
+    "esbuild": "^0.25.0",
+    "obsidian": "latest",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.18"
+  }
+}
