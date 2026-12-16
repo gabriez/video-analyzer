@@ -15,6 +15,7 @@ export const API_ROUTES = {
     list: "/v1/links",
     detail: (id: string) => `/v1/links/${encodeURIComponent(id)}`,
     ingestVideo: "/v1/links/ingest-video",
+    retry: (id: string) => `/v1/links/${encodeURIComponent(id)}/retry`,
   },
   connections: {
     status: "/v1/connections",

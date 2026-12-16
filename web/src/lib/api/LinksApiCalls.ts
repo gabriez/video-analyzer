@@ -95,6 +95,25 @@ export class LinksApiCalls {
       return handleApiError(error, result);
     }
   }
+
+  async retry(id: string): Promise<ApiResponse<IngestVideoResult>> {
+    const result: ApiResponse<IngestVideoResult> = {
+      status: false,
+      data: null,
+      message: "",
+    };
+
+    try {
+      const { data } = await this.client.post({
+        url: API_ROUTES.links.retry(id),
+      });
+      result.status = true;
+      result.data = data as IngestVideoResult;
+      return result;
+    } catch (error) {
+      return handleApiError(error, result);
+    }
+  }
 }
 
 export const linksApi = new LinksApiCalls(httpClient);

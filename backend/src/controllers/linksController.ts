@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 
 import type { AuthenticatedRequest } from "../middleware/auth.js";
-import { ingestUserLink } from "../services/linkIngestService.js";
+import { ingestUserLink, retryFailedLink } from "../services/linkIngestService.js";
 
 const ingestVideoSchema = z.object({
   url: z.string().url(),
@@ -30,6 +30,18 @@ export class LinksController {
     }
 
     const result = ingestUserLink(this.db, userId, parsed.data.url, parsed.data.user_query);
+    res.status(result.httpStatus).json(result.body);
+  };
+
+  retry = (req: Request, res: Response): void => {
+    const userId = (req as AuthenticatedRequest).userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const linkId = typeof req.params.id === "string" ? req.params.id : "";
+    const result = retryFailedLink(this.db, userId, linkId);
     res.status(result.httpStatus).json(result.body);
   };
 

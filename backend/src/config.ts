@@ -33,6 +33,8 @@ const optionalStringSchema = z
 export const configSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default("0.0.0.0"),
+  CORS_ORIGIN: z.string().min(1).default("http://localhost:3002"),
+  FRONTEND_URL: optionalUrlSchema,
   DATABASE_PATH: z.string().min(1).default("./data/app.db"),
   DB_DATABASE: z.string().min(1).default("database.sqlite"),
   DB_LOGGING: booleanEnvSchema.default(false),

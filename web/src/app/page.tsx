@@ -89,7 +89,7 @@ export default function VaultPage() {
       ) : (
         <div className="note-list">
           {items.map((item) => (
-            <NoteRow key={item.id} item={item} />
+            <NoteRow key={item.id} item={item} onRetried={() => void loadLinks()} />
           ))}
         </div>
       )}

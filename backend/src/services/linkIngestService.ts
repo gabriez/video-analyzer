@@ -77,3 +77,32 @@ export function ingestUserLink(db: Database.Database, userId: string, rawUrl: st
 
   return { httpStatus: 202, body: { link_id: linkId, status: "queued" } };
 }
+
+export type RetryLinkResult =
+  | { httpStatus: 202; body: { link_id: string; status: "queued"; retried: true } }
+  | { httpStatus: 404 | 409; body: { error: string } };
+
+/**
+ * Re-queues a failed link owned by `userId`. Rejects non-failed links with 409.
+ */
+export function retryFailedLink(db: Database.Database, userId: string, linkId: string): RetryLinkResult {
+  const existing = db.prepare("SELECT id, status FROM analyzed_links WHERE id = ? AND user_id = ?").get(linkId, userId) as
+    | { id: string; status: string }
+    | undefined;
+
+  if (!existing) {
+    return { httpStatus: 404, body: { error: "Link not found" } };
+  }
+
+  if (existing.status !== "failed") {
+    return { httpStatus: 409, body: { error: "Only failed links can be retried" } };
+  }
+
+  db.prepare(
+    `UPDATE analyzed_links
+     SET status = 'queued', error_message = NULL, updated_at = datetime('now')
+     WHERE id = ? AND user_id = ? AND status = 'failed'`,
+  ).run(linkId, userId);
+
+  return { httpStatus: 202, body: { link_id: linkId, status: "queued", retried: true } };
+}

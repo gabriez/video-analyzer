@@ -377,5 +377,38 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
       body: JSON.stringify({ telegram_chat_id: "777888", question: "What did I save?" }),
     });
     expect(queryRes.status).toBe(200);
+
+    // 10. Retry failed link endpoint (POST /api/v1/links/:id/retry)
+    const retryUnauth = await fetch(`${baseUrl}/api/v1/links/${ingestJson.link_id}/retry`, { method: "POST" });
+    expect(retryUnauth.status).toBe(401);
+
+    const retryMissing = await fetch(`${baseUrl}/api/v1/links/nonexistent-id/retry`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${regData.token}` },
+    });
+    expect(retryMissing.status).toBe(404);
+
+    // Currently `completed` -> 409 Conflict
+    const retryNonFailed = await fetch(`${baseUrl}/api/v1/links/${ingestJson.link_id}/retry`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${regData.token}` },
+    });
+    expect(retryNonFailed.status).toBe(409);
+
+    // Mark as `failed` -> 202 Accepted and resets to `queued`
+    sqliteDb.prepare("UPDATE analyzed_links SET status = 'failed', error_message = 'boom' WHERE id = ?").run(ingestJson.link_id);
+    const retryOk = await fetch(`${baseUrl}/api/v1/links/${ingestJson.link_id}/retry`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${regData.token}` },
+    });
+    expect(retryOk.status).toBe(202);
+    const retryEndpointJson = (await retryOk.json()) as { status: string; retried: boolean };
+    expect(retryEndpointJson).toMatchObject({ status: "queued", retried: true });
+
+    const updatedRow = sqliteDb.prepare("SELECT status, error_message FROM analyzed_links WHERE id = ?").get(ingestJson.link_id) as {
+      status: string;
+      error_message: string | null;
+    };
+    expect(updatedRow).toEqual({ status: "queued", error_message: null });
   });
 });

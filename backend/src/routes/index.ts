@@ -21,6 +21,7 @@ export interface ApiRouterOptions {
   jwtSecret?: string;
   encryptionKey?: string;
   githubConfig?: GitHubOAuthConfig;
+  frontendUrl?: string;
   telegramBotUsername?: string;
   openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
   openRouterModel?: string;
@@ -60,6 +61,7 @@ export function createApiRouter(options: ApiRouterOptions): Router {
           jwtSecret: options.jwtSecret,
           encryptionKey: options.encryptionKey,
           githubConfig: options.githubConfig,
+          frontendUrl: options.frontendUrl,
           telegramBotUsername: options.telegramBotUsername,
         }),
       );

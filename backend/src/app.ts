@@ -1,3 +1,4 @@
+import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 
 import { getConfig } from "./config.js";
@@ -16,6 +17,26 @@ export function createApp(options: AppOptions = {}): Express {
   const app = express();
   const appLogger = options.logger ?? defaultLogger.child({ context: "API" });
 
+  let corsOrigin = options.corsOrigin;
+  if (!corsOrigin) {
+    try {
+      corsOrigin = getConfig().CORS_ORIGIN;
+    } catch {
+      corsOrigin = "http://localhost:3002";
+    }
+  }
+
+  const allowedOrigins = corsOrigin
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin: allowedOrigins.includes("*") ? "*" : allowedOrigins,
+      credentials: true,
+    }),
+  );
   app.use(createRequestLoggerMiddleware(appLogger));
   app.use(express.json());
 
@@ -46,6 +67,7 @@ export function createApp(options: AppOptions = {}): Express {
       jwtSecret: options.jwtSecret,
       encryptionKey: options.encryptionKey,
       githubConfig: options.githubConfig,
+      frontendUrl: options.frontendUrl,
       telegramBotUsername: options.telegramBotUsername,
       openRouterClient,
       openRouterModel: options.openRouterModel,

@@ -12,6 +12,7 @@ export interface ConnectionsControllerDeps {
   jwtSecret: string;
   encryptionKey: string;
   githubConfig?: GitHubOAuthConfig;
+  frontendUrl?: string;
   telegramBotUsername?: string;
 }
 
@@ -86,23 +87,45 @@ export class ConnectionsController {
     res.status(200).json({ url });
   };
 
+  private resolveFrontendBase(req: Request): string {
+    if (this.deps.frontendUrl) {
+      return this.deps.frontendUrl.replace(/\/$/, "");
+    }
+    const forwardedHost = req.headers["x-forwarded-host"];
+    if (typeof forwardedHost === "string" && forwardedHost.trim()) {
+      const proto = typeof req.headers["x-forwarded-proto"] === "string" ? req.headers["x-forwarded-proto"] : "https";
+      return `${proto}://${forwardedHost.split(",")[0]?.trim()}`;
+    }
+    if (this.deps.githubConfig?.callbackUrl) {
+      try {
+        return new URL(this.deps.githubConfig.callbackUrl).origin;
+      } catch {
+        // Fallback to localhost
+      }
+    }
+    return "http://localhost:3002";
+  }
+
   handleGitHubCallback = async (req: Request, res: Response): Promise<void> => {
+    const frontendBase = this.resolveFrontendBase(req);
     if (!this.deps.githubConfig) {
-      res.status(503).json({ error: "GitHub OAuth is not configured" });
+      res.redirect(`${frontendBase}/settings?github=error&reason=not_configured`);
       return;
     }
     const code = typeof req.query.code === "string" ? req.query.code : "";
     const state = typeof req.query.state === "string" ? req.query.state : "";
     if (!code || !state) {
-      res.status(400).json({ error: "Missing code or state" });
+      res.redirect(`${frontendBase}/settings?github=error&reason=missing_params`);
       return;
     }
 
     try {
       await handleGitHubCallback(this.deps.db, { code, state }, this.deps.githubConfig);
-      res.redirect("/settings?github=connected");
+      res.redirect(`${frontendBase}/settings?github=connected`);
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : "GitHub OAuth failed" });
+      const reason = err instanceof Error ? err.message : "oauth_failed";
+      console.error("[GitHub OAuth Callback Error]", err);
+      res.redirect(`${frontendBase}/settings?github=error&reason=${encodeURIComponent(reason)}`);
     }
   };
 

@@ -25,5 +25,7 @@ coverage
 web/.next/
 web/next-env.d.ts
 *.tsbuildinfo
-.sqlite-shm
-.sqlite-wal
+
+*.sqlite-shm
+
+*.sqlite-wal

@@ -16,6 +16,8 @@ const main = async () => {
 
   const app = createApp({
     bearerToken: config.API_BEARER_TOKEN,
+    corsOrigin: config.CORS_ORIGIN,
+    frontendUrl: config.FRONTEND_URL,
     logger: apiLogger,
     sqliteDb,
     databasePath: config.DATABASE_PATH,

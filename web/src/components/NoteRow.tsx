@@ -2,13 +2,30 @@
 
 import { motion } from "motion/react";
 import Link from "next/link";
+import { useState } from "react";
 
+import { linksApi } from "@/lib/api/LinksApiCalls";
 import { routes } from "@/shared/constants";
 import type { AnalyzedLinkSummary } from "@/types/api";
 
-export function NoteRow({ item }: { item: AnalyzedLinkSummary }) {
+interface NoteRowProps {
+  item: AnalyzedLinkSummary;
+  onRetried?: () => void;
+}
+
+export function NoteRow({ item, onRetried }: NoteRowProps) {
+  const [retrying, setRetrying] = useState(false);
   const isCompleted = item.status === "completed";
   const isWorking = item.status === "queued" || item.status === "processing";
+
+  async function handleRetry() {
+    setRetrying(true);
+    const res = await linksApi.retry(item.id);
+    setRetrying(false);
+    if (res.status) {
+      onRetried?.();
+    }
+  }
 
   if (isCompleted) {
     return (
@@ -47,7 +64,13 @@ export function NoteRow({ item }: { item: AnalyzedLinkSummary }) {
       ) : (
         <span className="badge badge-err">Fallido</span>
       )}
-      <span className="subtitle">{isWorking ? "Analizando…" : "Reenviar enlace"}</span>
+      {isWorking ? (
+        <span className="subtitle">Analizando…</span>
+      ) : (
+        <button type="button" className="btn" disabled={retrying} onClick={handleRetry}>
+          {retrying ? "Reintentando..." : "Reintentar"}
+        </button>
+      )}
     </motion.div>
   );
 }

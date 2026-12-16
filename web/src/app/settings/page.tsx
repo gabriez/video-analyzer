@@ -16,6 +16,7 @@ type ActiveProviderModal = "github" | "mega" | "telegram" | null;
 
 export default function SettingsPage() {
   const [activeModal, setActiveModal] = useState<ActiveProviderModal>(null);
+  const [githubNotice, setGithubNotice] = useState<"connected" | "error" | null>(null);
   const [status, setStatus] = useState<ConnectionsStatus>({
     github: { connected: false, repo: null },
     mega: { connected: false, megaFolder: "/Obsidian" },
@@ -30,6 +31,11 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const gh = params.get("github");
+    if (gh === "connected" || gh === "error") {
+      setGithubNotice(gh);
+    }
     void loadStatus();
   }, [loadStatus]);
 
@@ -39,6 +45,17 @@ export default function SettingsPage() {
         <h1>Configuración</h1>
         <p className="subtitle">Administra tus conexiones de sincronización y notificaciones de Telegram.</p>
       </div>
+
+      {githubNotice === "connected" && (
+        <div className="microcopy" style={{ marginBottom: "16px", borderLeft: "3px solid var(--accent)" }}>
+          GitHub vinculado correctamente. Ahora puedes configurar tu repositorio destino.
+        </div>
+      )}
+      {githubNotice === "error" && (
+        <div className="error-banner" style={{ marginBottom: "16px" }}>
+          No se pudo completar la vinculación con GitHub. Inténtalo nuevamente.
+        </div>
+      )}
 
       <div className="grid-3">
         <button type="button" className="card" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setActiveModal("github")}>

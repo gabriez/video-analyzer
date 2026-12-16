@@ -10,6 +10,7 @@ export function createLinksRouter(db: Database.Database, jwtSecret: string): Rou
   const controller = new LinksController(db);
 
   router.post("/ingest-video", userAuth, controller.ingestVideo);
+  router.post("/:id/retry", userAuth, controller.retry);
   router.get("/", userAuth, controller.list);
   router.get("/:id", userAuth, controller.getById);
 

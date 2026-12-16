@@ -7,6 +7,8 @@ import type { Logger } from "./logger.js";
 
 export interface AppOptions {
   bearerToken?: string;
+  corsOrigin?: string;
+  frontendUrl?: string;
   databaseService?: IResumeDatabaseService;
   logger?: Logger;
   sqliteDb?: Database.Database;
