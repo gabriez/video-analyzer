@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, type Relation } from "typeorm";
 import { UserEntity } from "./UserEntity.js";
 
 @Entity("telegram_link_tokens")
@@ -15,7 +15,7 @@ export class TelegramLinkTokenEntity {
     { onDelete: "CASCADE" },
   )
   @JoinColumn({ name: "user_id" })
-  user!: UserEntity;
+  user!: Relation<UserEntity>;
 
   @Column({ type: "text", name: "expires_at", nullable: false })
   expiresAt!: string;

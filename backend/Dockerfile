@@ -6,21 +6,23 @@ RUN corepack enable
 WORKDIR /app
 
 FROM base AS dependencies
-COPY package.json pnpm-lock.yaml ./
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY backend/package.json ./backend/package.json
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     make \
     g++ \
     gcc \
     && rm -rf /var/lib/apt/lists/*
-RUN pnpm install --frozen-lockfile
+ENV NODE_ENV=development
+RUN pnpm --filter backend install --frozen-lockfile
 
 FROM dependencies AS build
-COPY --from=dependencies /app/node_modules ./node_modules
-COPY . .
-
-ENV NODE_ENV=production
-RUN pnpm run build
+COPY backend ./backend
+RUN pnpm --filter backend build
+RUN pnpm --filter backend deploy --prod --legacy /prod \
+    && cd /prod/node_modules/sqlite3 \
+    && npm_config_build_from_source=true npm run install
 
 FROM base AS runner
 ENV NODE_ENV=production
@@ -35,22 +37,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Instalar yt-dlp para descarga de videos
-RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]"
+# Instalar yt-dlp y gallery-dl para descarga de medios
+RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]" \
+    && pip3 install --no-cache-dir --break-system-packages gallery-dl
 
-RUN pip3 install -U gallery-dl
-
-# Herramientas de build para rebuild nativo de SQLite si es requerido en prod
-COPY package.json pnpm-lock.yaml ./
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    make \
-    g++ \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-RUN pnpm install --prod --frozen-lockfile
-RUN cd $(find node_modules/.pnpm -name "sqlite3@*" -type d)/node_modules/sqlite3 && npx --yes node-gyp rebuild
-
-COPY --from=build /app/dist ./dist
+COPY --from=build /prod/node_modules ./node_modules
+COPY --from=build /prod/package.json ./package.json
+COPY --from=build /app/backend/dist ./dist
 
 # Crear directorios para datos SQLite y archivos temporales compartidos
 RUN mkdir -p /app/data /app/temp

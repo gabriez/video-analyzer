@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, type Relation } from "typeorm";
 import { AnalyzedLinkEntity } from "./AnalyzedLinkEntity.js";
 import { UserEntity } from "./UserEntity.js";
 
@@ -18,7 +18,7 @@ export class NoteChunkEntity {
     { onDelete: "CASCADE" },
   )
   @JoinColumn({ name: "link_id" })
-  link!: AnalyzedLinkEntity;
+  link!: Relation<AnalyzedLinkEntity>;
 
   @Column({ type: "text", name: "user_id", nullable: false })
   userId!: string;
@@ -29,7 +29,7 @@ export class NoteChunkEntity {
     { onDelete: "CASCADE" },
   )
   @JoinColumn({ name: "user_id" })
-  user!: UserEntity;
+  user!: Relation<UserEntity>;
 
   @Column({ type: "text", name: "section_title", nullable: false })
   sectionTitle!: string;

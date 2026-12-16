@@ -1,4 +1,4 @@
-import { Column, Entity, OneToMany, PrimaryColumn } from "typeorm";
+import { Column, Entity, OneToMany, PrimaryColumn, type Relation } from "typeorm";
 import { AnalyzedLinkEntity } from "./AnalyzedLinkEntity.js";
 import { NoteChunkEntity } from "./NoteChunkEntity.js";
 import { OAuthConnectionEntity } from "./OAuthConnectionEntity.js";
@@ -22,23 +22,23 @@ export class UserEntity {
     () => OAuthConnectionEntity,
     (connection) => connection.user,
   )
-  oauthConnections!: OAuthConnectionEntity[];
+  oauthConnections!: Relation<OAuthConnectionEntity[]>;
 
   @OneToMany(
     () => TelegramLinkTokenEntity,
     (token) => token.user,
   )
-  telegramLinkTokens!: TelegramLinkTokenEntity[];
+  telegramLinkTokens!: Relation<TelegramLinkTokenEntity[]>;
 
   @OneToMany(
     () => AnalyzedLinkEntity,
     (link) => link.user,
   )
-  analyzedLinks!: AnalyzedLinkEntity[];
+  analyzedLinks!: Relation<AnalyzedLinkEntity[]>;
 
   @OneToMany(
     () => NoteChunkEntity,
     (chunk) => chunk.user,
   )
-  noteChunks!: NoteChunkEntity[];
+  noteChunks!: Relation<NoteChunkEntity[]>;
 }

@@ -1,5 +1,5 @@
 {
-  "name": "express-template",
+  "name": "backend",
   "version": "1.0.0",
   "description": "Express Template - Gabriel Torres gabrieltorres2014@gmail.com",
   "license": "ISC",
@@ -9,8 +9,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx --watch --env-file .env src/index.ts",
-    "dev:worker": "tsx --watch --env-file .env src/worker.ts",
-    "start": "node --env-file .env dist/index.js",
+    "dev:worker": "tsx --watch --env-file .env src/dist/worker.ts",
+    "start": "node dist/src/index.js",
     "build": "tsc -p tsconfig.build.json",
     "type-check": "tsc --noEmit",
     "lint": "biome check .",

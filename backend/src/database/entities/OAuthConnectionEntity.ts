@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, Unique } from "typeorm";
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn, type Relation, Unique } from "typeorm";
 import { UserEntity } from "./UserEntity.js";
 
 export type OAuthProvider = "github" | "mega" | "telegram";
@@ -19,7 +19,7 @@ export class OAuthConnectionEntity {
     { onDelete: "CASCADE" },
   )
   @JoinColumn({ name: "user_id" })
-  user!: UserEntity;
+  user!: Relation<UserEntity>;
 
   @Column({ type: "text", nullable: false })
   provider!: OAuthProvider;
