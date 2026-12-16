@@ -11,11 +11,12 @@ RUN pnpm --filter @video-analyzer/web install --frozen-lockfile
 
 FROM base AS builder
 WORKDIR /app
-COPY --from=deps /app/pnpm-workspace.yaml /app/package.json ./
+COPY --from=deps /app/pnpm-workspace.yaml /app/package.json /app/pnpm-lock.yaml ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/web/node_modules ./web/node_modules
 COPY web ./web
-RUN pnpm --filter @video-analyzer/web build
+RUN pnpm --filter @video-analyzer/web build \
+    && test -f /app/web/.next/standalone/web/server.js
 
 FROM node:24-slim AS runner
 WORKDIR /app
