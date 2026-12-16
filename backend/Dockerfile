@@ -16,9 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pnpm install --frozen-lockfile
 
 FROM dependencies AS build
+WORKDIR /app
 COPY . .
+
 ENV NODE_ENV=production
-RUN ls -al
 RUN pnpm run build
 
 FROM base AS runner
