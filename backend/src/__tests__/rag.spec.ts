@@ -3,16 +3,22 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createSqliteDataSource } from "../database/appDataSource.js";
 import { createReadWriteDb, runSqliteMigrations } from "../database/sqlite.js";
-import { queryUserNotesReadOnly, sanitizeFts5Query, UnlinkedTelegramUserError } from "../services/ragService.js";
+import { queryUserNotesReadOnly, sanitizeFts5Query, UnlinkedTelegramUserError } from "../services/rag/ragService.js";
 
 describe("Read-Only Hybrid RAG Service (vec0 + FTS5 + RRF)", () => {
   let tmpDir: string;
   let dbPath: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "va-rag-test-"));
     dbPath = path.join(tmpDir, "app.db");
+
+    const ds = createSqliteDataSource(dbPath);
+    ds.setOptions({ synchronize: true });
+    await ds.initialize();
+    await ds.destroy();
 
     const rwDb = createReadWriteDb(dbPath);
     try {

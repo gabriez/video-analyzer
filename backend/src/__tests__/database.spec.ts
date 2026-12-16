@@ -174,10 +174,16 @@ describe("Unified SQLite Schema, WAL, FTS5 & sqlite-vec", () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
+    const { createSqliteDataSource } = await import("#database/appDataSource.js");
     const { createReadOnlyDb, createReadWriteDb, runSqliteMigrations } = await import("#database/sqlite.js");
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "va-sqlite-test-"));
     const dbPath = path.join(tmpDir, "app.db");
+
+    const ds = createSqliteDataSource(dbPath);
+    ds.setOptions({ synchronize: true });
+    await ds.initialize();
+    await ds.destroy();
 
     const rwDb = createReadWriteDb(dbPath);
     try {
