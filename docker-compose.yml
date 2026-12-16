@@ -68,19 +68,6 @@ services:
     networks:
       - video-network
 
-  n8n:
-    image: n8nio/n8n:latest
-    container_name: video-analyzer-n8n
-    restart: unless-stopped
-    ports:
-      - "${N8N_PORT:-5678}:5678"
-    environment:
-      - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
-    volumes:
-      - ./data/n8n:/home/node/.n8n
-    networks:
-      - video-network
-
 networks:
   video-network:
     driver: bridge
