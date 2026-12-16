@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DataSource } from "typeorm";
 
+import { OAuthConnectionRepository } from "../../database/repositories/OAuthConnectionRepository.js";
 import { isTokenValid } from "../../middleware/auth.js";
 import { encryptSecret } from "../../utils/crypto.js";
 
@@ -128,7 +129,7 @@ export function buildGitHubAuthUrl(
  * and upserts the encrypted credential in `oauth_connections`.
  */
 export async function handleGitHubCallback(
-  db: Database.Database,
+  dataSource: DataSource,
   params: { code: string; state: string },
   config: GitHubOAuthConfig,
   httpClient: GitHubHttpClient = defaultGitHubHttpClient,
@@ -141,14 +142,15 @@ export async function handleGitHubCallback(
   const externalId = String(ghUser.id);
   const connectionId = crypto.randomUUID();
 
-  db.prepare(
-    `INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json, updated_at)
-     VALUES (?, ?, 'github', ?, ?, ?, datetime('now'))
-     ON CONFLICT(user_id, provider) DO UPDATE SET
-       external_id = excluded.external_id,
-       encrypted_credentials = excluded.encrypted_credentials,
-       updated_at = datetime('now')`,
-  ).run(connectionId, userId, externalId, encryptedCredentials, JSON.stringify({ login: ghUser.login }));
+  const connectionRepo = new OAuthConnectionRepository(dataSource);
+  await connectionRepo.upsertConnection({
+    id: connectionId,
+    userId,
+    provider: "github",
+    externalId,
+    encryptedCredentials,
+    metadataJson: JSON.stringify({ login: ghUser.login }),
+  });
 
   return { userId, githubId: externalId, login: ghUser.login };
 }
@@ -156,24 +158,25 @@ export async function handleGitHubCallback(
 /**
  * Configures the target GitHub repository (`owner/vault`) on an existing GitHub connection.
  */
-export function setGitHubTargetRepo(db: Database.Database, userId: string, repo: string): void {
+export async function setGitHubTargetRepo(dataSource: DataSource, userId: string, repo: string): Promise<void> {
   if (!/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(repo)) {
     throw new Error("Repository must be in 'owner/repo' format");
   }
 
-  const row = db.prepare("SELECT metadata_json FROM oauth_connections WHERE user_id = ? AND provider = 'github'").get(userId) as
-    | { metadata_json: string }
-    | undefined;
+  const connectionRepo = new OAuthConnectionRepository(dataSource);
+  const existing = await connectionRepo.findByUserAndProvider(userId, "github");
 
-  if (!row) {
+  if (!existing) {
     throw new Error("GitHub account is not linked for this user");
   }
 
-  const existingMeta = JSON.parse(row.metadata_json || "{}") as Record<string, unknown>;
+  const existingMeta = JSON.parse(existing.metadataJson || "{}") as Record<string, unknown>;
   const updatedMeta = JSON.stringify({ ...existingMeta, repo });
 
-  db.prepare("UPDATE oauth_connections SET metadata_json = ?, updated_at = datetime('now') WHERE user_id = ? AND provider = 'github'").run(
-    updatedMeta,
+  await connectionRepo.upsertConnection({
+    id: existing.id,
     userId,
-  );
+    provider: "github",
+    metadataJson: updatedMeta,
+  });
 }

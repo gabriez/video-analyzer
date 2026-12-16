@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { extractAudio, extractFrames, MediaExtractionError } from "../services/mediaExtractor.js";
-import { hasAudioStream, MediaProbeError } from "../services/mediaProbe.js";
+import { extractAudio, extractFrames, MediaExtractionError } from "../services/media/mediaExtractor.js";
+import { hasAudioStream, MediaProbeError } from "../services/media/mediaProbe.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -134,7 +134,7 @@ describe("Media Probing and Extraction Services (FFprobe & FFmpeg)", () => {
 
   describe("mediaNormalizer (normalizeVideo & cleanupJobWorkspace)", () => {
     it("should normalize video with audio to <=720p width, 1 FPS, and mono audio", async () => {
-      const { normalizeVideo } = await import("../services/mediaNormalizer.js");
+      const { normalizeVideo } = await import("../services/media/mediaNormalizer.js");
       const outPath = path.join(outputDir, "normalized_with_audio.mp4");
 
       await normalizeVideo(videoWithAudioPath, outPath);
@@ -156,7 +156,7 @@ describe("Media Probing and Extraction Services (FFprobe & FFmpeg)", () => {
     });
 
     it("should normalize silent video without audio stream gracefully", async () => {
-      const { normalizeVideo } = await import("../services/mediaNormalizer.js");
+      const { normalizeVideo } = await import("../services/media/mediaNormalizer.js");
       const outPath = path.join(outputDir, "normalized_silent.mp4");
 
       await normalizeVideo(videoSilentPath, outPath);
@@ -177,7 +177,7 @@ describe("Media Probing and Extraction Services (FFprobe & FFmpeg)", () => {
     });
 
     it("should clean up isolated job workspace directory", async () => {
-      const { cleanupJobWorkspace } = await import("../services/mediaNormalizer.js");
+      const { cleanupJobWorkspace } = await import("../services/media/mediaNormalizer.js");
       const jobDir = path.join(outputDir, "cleanup-job-1");
       fs.mkdirSync(jobDir, { recursive: true });
       fs.writeFileSync(path.join(jobDir, "temp.txt"), "data");

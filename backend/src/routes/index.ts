@@ -1,9 +1,8 @@
-import type Database from "better-sqlite3";
 import { Router } from "express";
-
+import type { DataSource } from "typeorm";
+import type { OpenRouterEmbeddingClientLike } from "../services/ai/embeddingService.js";
+import type { OpenRouterChatClientLike } from "../services/ai/geminiService.js";
 import { getResumeDatabaseService } from "../services/database/resumeDatabaseService.js";
-import type { OpenRouterEmbeddingClientLike } from "../services/embeddingService.js";
-import type { OpenRouterChatClientLike } from "../services/geminiService.js";
 import type { GitHubOAuthConfig } from "../services/linking/githubOAuth.js";
 import type { IResumeDatabaseService } from "../types/database.js";
 import { createAnalyzeRouter } from "./analyzeRoutes.js";
@@ -15,7 +14,7 @@ import { createLinksRouter } from "./linksRoutes.js";
 export interface ApiRouterOptions {
   bearerToken: string;
   databaseService?: IResumeDatabaseService;
-  sqliteDb?: Database.Database;
+  dataSource?: DataSource;
   databasePath?: string;
   internalServiceKey?: string;
   jwtSecret?: string;
@@ -38,12 +37,12 @@ export function createApiRouter(options: ApiRouterOptions): Router {
 
   v1Router.use("/", createAnalyzeRouter(options.bearerToken, databaseService));
 
-  if (options.sqliteDb && options.jwtSecret && options.internalServiceKey && options.databasePath) {
-    v1Router.use("/auth", createUserAuthRouter(options.sqliteDb, options.jwtSecret));
+  if (options.dataSource && options.jwtSecret && options.internalServiceKey && options.databasePath) {
+    v1Router.use("/auth", createUserAuthRouter(options.dataSource, options.jwtSecret));
     v1Router.use(
       "/",
       createInternalRouter({
-        db: options.sqliteDb,
+        dataSource: options.dataSource,
         databasePath: options.databasePath,
         internalServiceKey: options.internalServiceKey,
         openRouterClient: options.openRouterClient,
@@ -51,13 +50,13 @@ export function createApiRouter(options: ApiRouterOptions): Router {
         openRouterEmbeddingModel: options.openRouterEmbeddingModel,
       }),
     );
-    v1Router.use("/links", createLinksRouter(options.sqliteDb, options.jwtSecret));
+    v1Router.use("/links", createLinksRouter(options.dataSource, options.jwtSecret));
 
     if (options.encryptionKey) {
       v1Router.use(
         "/connections",
         createConnectionsRouter({
-          db: options.sqliteDb,
+          dataSource: options.dataSource,
           jwtSecret: options.jwtSecret,
           encryptionKey: options.encryptionKey,
           githubConfig: options.githubConfig,

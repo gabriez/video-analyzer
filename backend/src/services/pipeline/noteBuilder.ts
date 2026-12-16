@@ -1,4 +1,4 @@
-import type { GeminiExtraction } from "./geminiService.js";
+import type { GeminiExtraction } from "../ai/geminiService.js";
 
 export interface NoteChunk {
   section_title: string;

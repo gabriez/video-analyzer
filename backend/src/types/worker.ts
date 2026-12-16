@@ -1,9 +1,9 @@
-import type { downloadVideo } from "../services/downloader.js";
-import type { extractAudio, extractFrames } from "../services/mediaExtractor.js";
-import type { hasAudioStream } from "../services/mediaProbe.js";
-import type { transcribeAudio } from "../services/sttService.js";
-import type { analyzeVideoContext } from "../services/visionService.js";
-import type { sendWebhookNotification } from "../services/webhookService.js";
+import type { transcribeAudio } from "../services/ai/sttService.js";
+import type { analyzeVideoContext } from "../services/ai/visionService.js";
+import type { downloadVideo } from "../services/media/downloader.js";
+import type { extractAudio, extractFrames } from "../services/media/mediaExtractor.js";
+import type { hasAudioStream } from "../services/media/mediaProbe.js";
+import type { sendWebhookNotification } from "../services/notifications/webhookService.js";
 import type { AiClients } from "./ai.js";
 import type { IResumeDatabaseService } from "./database.js";
 import type { Logger } from "./logger.js";

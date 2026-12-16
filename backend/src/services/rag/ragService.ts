@@ -1,6 +1,6 @@
-import { createReadOnlyDb } from "../database/sqlite.js";
-import { embedText, type OpenRouterEmbeddingClientLike } from "./embeddingService.js";
-import type { OpenRouterChatClientLike } from "./geminiService.js";
+import { createReadOnlyDb } from "../../database/sqlite.js";
+import { embedText, type OpenRouterEmbeddingClientLike } from "../ai/embeddingService.js";
+import type { OpenRouterChatClientLike } from "../ai/geminiService.js";
 
 export class UnlinkedTelegramUserError extends Error {
   constructor(telegramChatId: string) {

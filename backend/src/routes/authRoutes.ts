@@ -1,11 +1,11 @@
-import type Database from "better-sqlite3";
 import { Router } from "express";
+import type { DataSource } from "typeorm";
 
 import { AuthController } from "../controllers/authController.js";
 
-export function createUserAuthRouter(db: Database.Database, jwtSecret: string): Router {
+export function createUserAuthRouter(dataSource: DataSource, jwtSecret: string): Router {
   const router = Router();
-  const controller = new AuthController(db, jwtSecret);
+  const controller = new AuthController(dataSource, jwtSecret);
 
   router.post("/register", controller.register);
   router.post("/login", controller.login);

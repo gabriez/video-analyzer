@@ -1,16 +1,20 @@
 import path from "node:path";
 import type Database from "better-sqlite3";
+import type { DataSource } from "typeorm";
 
-import { logger as defaultLogger } from "../logger.js";
-import type { Logger } from "../types/logger.js";
-import { type IngestedMedia, ingestMedia } from "./downloader.js";
-import { type EmbeddedChunk, embedChunks, type OpenRouterEmbeddingClientLike } from "./embeddingService.js";
-import { extractMediaInsights, type GeminiExtraction, type OpenRouterChatClientLike } from "./geminiService.js";
-import { cleanupJobWorkspace, normalizeGalleryImages, normalizeVideo } from "./mediaNormalizer.js";
+import { AnalyzedLinkRepository } from "../../database/repositories/AnalyzedLinkRepository.js";
+import { NoteChunkRepository } from "../../database/repositories/NoteChunkRepository.js";
+import { OAuthConnectionRepository } from "../../database/repositories/OAuthConnectionRepository.js";
+import { logger as defaultLogger } from "../../logger.js";
+import type { Logger } from "../../types/logger.js";
+import { type EmbeddedChunk, embedChunks, type OpenRouterEmbeddingClientLike } from "../ai/embeddingService.js";
+import { extractMediaInsights, type GeminiExtraction, type OpenRouterChatClientLike } from "../ai/geminiService.js";
+import { type IngestedMedia, ingestMedia } from "../media/downloader.js";
+import { cleanupJobWorkspace, normalizeGalleryImages, normalizeVideo } from "../media/mediaNormalizer.js";
+import { type AnalysisCompletedWebhookOptions, sendAnalysisCompletedWebhook } from "../notifications/webhookService.js";
+import { pushNoteToGitHub, sanitizePathSegment } from "../sync/githubSync.js";
+import { pushNoteToMega } from "../sync/megaSync.js";
 import { buildObsidianNote } from "./noteBuilder.js";
-import { pushNoteToGitHub, sanitizePathSegment } from "./sync/githubSync.js";
-import { pushNoteToMega } from "./sync/megaSync.js";
-import { type AnalysisCompletedWebhookOptions, sendAnalysisCompletedWebhook } from "./webhookService.js";
 
 export interface AnalyzedLinkRow {
   id: string;
@@ -32,6 +36,7 @@ export interface AnalyzedLinkRow {
 
 export interface LinkPipelineDeps {
   tempDir: string;
+  sqliteDb?: Database.Database;
   encryptionKey: string;
   maxVideoDurationSeconds?: number;
   maxVideoSizeMb?: number;
@@ -54,58 +59,69 @@ export interface LinkPipelineDeps {
 /**
  * Atomically claims the oldest `queued` job from `analyzed_links`.
  */
-export function claimNextQueuedLink(db: Database.Database): AnalyzedLinkRow | null {
-  const row = db
-    .prepare(
-      `UPDATE analyzed_links
-       SET status = 'processing', updated_at = datetime('now')
-       WHERE id = (
-         SELECT id FROM analyzed_links
-         WHERE status = 'queued'
-         ORDER BY created_at ASC, rowid ASC
-         LIMIT 1
-       )
-         AND status = 'queued'
-       RETURNING *`,
-    )
-    .get() as AnalyzedLinkRow | undefined;
+export async function claimNextQueuedLink(dataSource: DataSource): Promise<AnalyzedLinkRow | null> {
+  const claimed = await new AnalyzedLinkRepository(dataSource).claimNextQueued();
+  if (!claimed) return null;
 
-  return row ?? null;
+  return {
+    id: claimed.id,
+    user_id: claimed.userId,
+    platform: claimed.platform,
+    canonical_url: claimed.canonicalUrl,
+    user_query: claimed.userQuery,
+    creator: claimed.creator,
+    title: claimed.title,
+    category: claimed.category,
+    tags_json: claimed.tagsJson,
+    summary_tldr: claimed.summaryTldr,
+    github_path: claimed.githubPath,
+    github_commit_sha: claimed.githubCommitSha,
+    mega_file_id: claimed.megaFileId,
+    status: claimed.status,
+    error_message: claimed.errorMessage,
+  };
 }
 
-function persistChunksAndMetadataTx(
-  db: Database.Database,
+async function persistChunksAndMetadataTx(
+  dataSource: DataSource,
   linkId: string,
   userId: string,
   extraction: GeminiExtraction,
   embeddedChunks: EmbeddedChunk[],
-): void {
-  const tx = db.transaction(() => {
-    db.prepare("DELETE FROM note_chunks WHERE link_id = ?").run(linkId);
+  sqliteDb?: Database.Database,
+): Promise<void> {
+  const chunkRepo = new NoteChunkRepository(dataSource);
+  const savedChunks = await chunkRepo.replaceForLink(
+    linkId,
+    userId,
+    embeddedChunks.map((c) => ({ sectionTitle: c.section_title, chunkText: c.chunk_text })),
+  );
 
-    const insertChunk = db.prepare("INSERT INTO note_chunks (link_id, user_id, section_title, chunk_text) VALUES (?, ?, ?, ?)");
-    const insertVec = db.prepare("INSERT INTO note_chunks_vec (chunk_id, user_id, embedding) VALUES (?, ?, ?)");
-
-    for (const chunk of embeddedChunks) {
-      const chunkId = Number(insertChunk.run(linkId, userId, chunk.section_title, chunk.chunk_text).lastInsertRowid);
-      insertVec.run(BigInt(chunkId), userId, chunk.embedding);
+  if (sqliteDb) {
+    const insertVec = sqliteDb.prepare("INSERT INTO note_chunks_vec (chunk_id, user_id, embedding) VALUES (?, ?, ?)");
+    for (let i = 0; i < savedChunks.length; i++) {
+      const saved = savedChunks[i];
+      const embedded = embeddedChunks[i];
+      if (saved && embedded) {
+        insertVec.run(BigInt(saved.id), userId, embedded.embedding);
+      }
     }
+  }
 
-    db.prepare(
-      `UPDATE analyzed_links
-       SET creator = ?, title = ?, category = ?, tags_json = ?, summary_tldr = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).run(extraction.creator, extraction.title, extraction.category, JSON.stringify(extraction.tags), extraction.tldr, linkId);
+  await new AnalyzedLinkRepository(dataSource).updateMetadata(linkId, {
+    creator: extraction.creator,
+    title: extraction.title,
+    category: extraction.category,
+    tagsJson: JSON.stringify(extraction.tags),
+    summaryTldr: extraction.tldr,
   });
-
-  tx.immediate();
 }
 
 /**
  * Executes the full pipeline for a single claimed `analyzed_links` job.
  * Guarantees `/tmp` job workspace cleanup in `finally`.
  */
-export async function processAnalyzedLinkJob(db: Database.Database, link: AnalyzedLinkRow, deps: LinkPipelineDeps): Promise<void> {
+export async function processAnalyzedLinkJob(dataSource: DataSource, link: AnalyzedLinkRow, deps: LinkPipelineDeps): Promise<void> {
   const jobLogger = (deps.logger ?? defaultLogger).child({ context: "LinkWorker", linkId: link.id, userId: link.user_id });
   const jobDir = path.join(deps.tempDir, link.id);
 
@@ -146,22 +162,22 @@ export async function processAnalyzedLinkJob(db: Database.Database, link: Analyz
     });
 
     const embeddedChunks = await embed(builtNote.chunks, deps.openRouterClient, deps.openRouterEmbeddingModel);
-    persistChunksAndMetadataTx(db, link.id, link.user_id, extraction, embeddedChunks);
+    await persistChunksAndMetadataTx(dataSource, link.id, link.user_id, extraction, embeddedChunks, deps.sqliteDb);
 
     const slug = sanitizePathSegment(extraction.title, link.id.slice(0, 8));
     let githubPath: string | null = null;
     let githubCommitSha: string | null = null;
     let megaFileId: string | null = null;
 
-    const ghConn = db
-      .prepare("SELECT encrypted_credentials, metadata_json FROM oauth_connections WHERE user_id = ? AND provider = 'github'")
-      .get(link.user_id) as { encrypted_credentials: string | null; metadata_json: string } | undefined;
+    const connectionRepo = new OAuthConnectionRepository(dataSource);
+    const linkRepo = new AnalyzedLinkRepository(dataSource);
+    const ghConn = await connectionRepo.findByUserAndProvider(link.user_id, "github");
 
-    if (ghConn?.encrypted_credentials) {
-      const meta = JSON.parse(ghConn.metadata_json || "{}") as { repo?: string };
+    if (ghConn?.encryptedCredentials) {
+      const meta = JSON.parse(ghConn.metadataJson || "{}") as { repo?: string };
       if (meta.repo) {
         const ghResult = await pushGH({
-          encryptedCredentials: ghConn.encrypted_credentials,
+          encryptedCredentials: ghConn.encryptedCredentials,
           repo: meta.repo,
           socialMedia: link.platform,
           category: extraction.category,
@@ -174,14 +190,12 @@ export async function processAnalyzedLinkJob(db: Database.Database, link: Analyz
       }
     }
 
-    const megaConn = db
-      .prepare("SELECT encrypted_credentials, metadata_json FROM oauth_connections WHERE user_id = ? AND provider = 'mega'")
-      .get(link.user_id) as { encrypted_credentials: string | null; metadata_json: string } | undefined;
+    const megaConn = await connectionRepo.findByUserAndProvider(link.user_id, "mega");
 
-    if (megaConn?.encrypted_credentials) {
-      const meta = JSON.parse(megaConn.metadata_json || "{}") as { mega_folder?: string };
+    if (megaConn?.encryptedCredentials) {
+      const meta = JSON.parse(megaConn.metadataJson || "{}") as { mega_folder?: string };
       const megaResult = await pushMega({
-        encryptedCredentials: megaConn.encrypted_credentials,
+        encryptedCredentials: megaConn.encryptedCredentials,
         megaFolder: meta.mega_folder,
         fileName: `${slug}.md`,
         content: builtNote.markdown,
@@ -190,14 +204,10 @@ export async function processAnalyzedLinkJob(db: Database.Database, link: Analyz
       megaFileId = megaResult.mega_file_id;
     }
 
-    db.prepare(
-      `UPDATE analyzed_links
-       SET status = 'completed', github_path = ?, github_commit_sha = ?, mega_file_id = ?, error_message = NULL, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).run(githubPath, githubCommitSha, megaFileId, link.id);
+    await linkRepo.markCompleted(link.id, { githubPath, githubCommitSha, megaFileId });
 
     await notify(
-      db,
+      dataSource,
       {
         userId: link.user_id,
         linkId: link.id,
@@ -214,15 +224,11 @@ export async function processAnalyzedLinkJob(db: Database.Database, link: Analyz
     const safeErrorMessage = error instanceof Error ? error.message : String(error);
     jobLogger.error({ errMessage: safeErrorMessage }, "Link processing job failed");
 
-    db.prepare(
-      `UPDATE analyzed_links
-       SET status = 'failed', error_message = ?, updated_at = datetime('now')
-       WHERE id = ?`,
-    ).run(safeErrorMessage.slice(0, 1000), link.id);
+    await new AnalyzedLinkRepository(dataSource).updateStatus(link.id, "failed", safeErrorMessage.slice(0, 1000));
 
     try {
       await notify(
-        db,
+        dataSource,
         {
           userId: link.user_id,
           linkId: link.id,
@@ -249,7 +255,7 @@ export class LinkWorkerDispatcher {
   private isShuttingDown = false;
 
   constructor(
-    private readonly db: Database.Database,
+    private readonly dataSource: DataSource,
     private readonly deps: LinkPipelineDeps,
     private readonly maxConcurrency = 3,
     private readonly pollIntervalMs = 2000,
@@ -259,9 +265,9 @@ export class LinkWorkerDispatcher {
     if (this.timer) return;
     this.isShuttingDown = false;
     this.timer = setInterval(() => {
-      this.tick();
+      void this.tick();
     }, this.pollIntervalMs);
-    this.tick();
+    void this.tick();
   }
 
   public async stop(): Promise<void> {
@@ -275,14 +281,14 @@ export class LinkWorkerDispatcher {
     }
   }
 
-  public tick(): void {
+  public async tick(): Promise<void> {
     if (this.isShuttingDown) return;
 
     while (this.activeJobs.size < this.maxConcurrency) {
-      const claimed = claimNextQueuedLink(this.db);
+      const claimed = await claimNextQueuedLink(this.dataSource);
       if (!claimed) break;
 
-      const jobPromise = processAnalyzedLinkJob(this.db, claimed, this.deps).finally(() => {
+      const jobPromise = processAnalyzedLinkJob(this.dataSource, claimed, this.deps).finally(() => {
         this.activeJobs.delete(jobPromise);
       });
       this.activeJobs.add(jobPromise);

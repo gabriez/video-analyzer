@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import type { DownloadOptions } from "../types/downloader.js";
+import type { DownloadOptions } from "../../types/downloader.js";
 import { downloadGallery, type ExecFileFn, type GalleryDownloadOptions } from "./galleryDownloader.js";
 
 const execFileAsync = promisify(execFile);
@@ -35,7 +35,7 @@ export class VideoGuardrailError extends DownloadError {
   }
 }
 
-export type { DownloadOptions } from "../types/downloader.js";
+export type { DownloadOptions } from "../../types/downloader.js";
 
 export type IngestedMedia = { kind: "video"; filePath: string } | { kind: "gallery"; imagePaths: string[] };
 

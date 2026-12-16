@@ -1,8 +1,9 @@
 import { getConfig } from "./config.js";
-import { createReadWriteDb, runSqliteMigrations } from "./database/sqlite.js";
+import { createSqliteDataSource } from "./database/appDataSource.js";
+import { createReadWriteDb } from "./database/sqlite.js";
 import { logger } from "./logger.js";
-import { createOpenRouterClient } from "./services/geminiService.js";
-import { LinkWorkerDispatcher } from "./services/linkPipelineWorker.js";
+import { createOpenRouterClient } from "./services/ai/geminiService.js";
+import { LinkWorkerDispatcher } from "./services/pipeline/linkPipelineWorker.js";
 
 async function main() {
   const config = getConfig();
@@ -20,15 +21,18 @@ async function main() {
   );
 
   try {
-    const db = createReadWriteDb(config.DATABASE_PATH);
-    runSqliteMigrations(db);
+    const sqliteDb = createReadWriteDb(config.DATABASE_PATH);
+
+    const dataSource = createSqliteDataSource(config.DATABASE_PATH);
+    await dataSource.initialize();
 
     const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
 
     const dispatcher = new LinkWorkerDispatcher(
-      db,
+      dataSource,
       {
         tempDir: config.TEMP_DIR,
+        sqliteDb,
         encryptionKey: config.ENCRYPTION_KEY,
         maxVideoDurationSeconds: config.MAX_VIDEO_DURATION_SECONDS,
         maxVideoSizeMb: config.MAX_VIDEO_SIZE_MB,
@@ -43,7 +47,10 @@ async function main() {
     const shutdown = async (signal: string) => {
       workerLogger.info(`Received ${signal}. Gracefully stopping worker...`);
       await dispatcher.stop();
-      db.close();
+      sqliteDb.close();
+      if (dataSource.isInitialized) {
+        await dataSource.destroy();
+      }
       workerLogger.info("Worker stopped cleanly.");
       process.exit(0);
     };

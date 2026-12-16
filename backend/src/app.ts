@@ -5,7 +5,7 @@ import { getConfig } from "./config.js";
 import { logger as defaultLogger } from "./logger.js";
 import { createRequestLoggerMiddleware, type RequestWithLogger } from "./middleware/requestLogger.js";
 import { createApiRouter } from "./routes/index.js";
-import { createOpenRouterClient } from "./services/geminiService.js";
+import { createOpenRouterClient } from "./services/ai/geminiService.js";
 import type { AppOptions } from "./types/app.js";
 
 export type { AppOptions } from "./types/app.js";
@@ -61,7 +61,7 @@ export function createApp(options: AppOptions = {}): Express {
     createApiRouter({
       bearerToken: token,
       databaseService: options.databaseService,
-      sqliteDb: options.sqliteDb,
+      dataSource: options.dataSource,
       databasePath: options.databasePath,
       internalServiceKey: options.internalServiceKey,
       jwtSecret: options.jwtSecret,

@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
-import type Database from "better-sqlite3";
 import { Storage } from "megajs";
+import type { DataSource } from "typeorm";
 
+import { OAuthConnectionRepository } from "../../database/repositories/OAuthConnectionRepository.js";
 import { encryptSecret } from "../../utils/crypto.js";
 
 export interface MegaStorageLike {
@@ -33,7 +34,7 @@ export interface LinkMegaAccountInput {
  * Never persists or logs the plaintext password.
  */
 export async function linkMegaAccount(
-  db: Database.Database,
+  dataSource: DataSource,
   input: LinkMegaAccountInput,
   createStorage: MegaStorageFactory = defaultCreateStorage,
 ): Promise<{ userId: string; email: string; megaFolder: string }> {
@@ -57,15 +58,15 @@ export async function linkMegaAccount(
   const connectionId = crypto.randomUUID();
   const metadataJson = JSON.stringify({ mega_folder: megaFolder });
 
-  db.prepare(
-    `INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json, updated_at)
-     VALUES (?, ?, 'mega', ?, ?, ?, datetime('now'))
-     ON CONFLICT(user_id, provider) DO UPDATE SET
-       external_id = excluded.external_id,
-       encrypted_credentials = excluded.encrypted_credentials,
-       metadata_json = excluded.metadata_json,
-       updated_at = datetime('now')`,
-  ).run(connectionId, input.userId, email, encryptedCredentials, metadataJson);
+  const connectionRepo = new OAuthConnectionRepository(dataSource);
+  await connectionRepo.upsertConnection({
+    id: connectionId,
+    userId: input.userId,
+    provider: "mega",
+    externalId: email,
+    encryptedCredentials,
+    metadataJson,
+  });
 
   return { userId: input.userId, email, megaFolder };
 }

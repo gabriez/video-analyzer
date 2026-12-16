@@ -1,16 +1,18 @@
 import { createApp } from "./app.js";
 import { getConfig } from "./config.js";
-import AppDataSource, { initializeDatabase } from "./database/appDataSource.js";
-import { createReadWriteDb, runSqliteMigrations } from "./database/sqlite.js";
+import AppDataSource, { createSqliteDataSource, initializeDatabase } from "./database/appDataSource.js";
+import { createReadWriteDb } from "./database/sqlite.js";
 import { logger } from "./logger.js";
-import { createOpenRouterClient } from "./services/geminiService.js";
+import { createOpenRouterClient } from "./services/ai/geminiService.js";
 
 const main = async () => {
   const config = getConfig();
   const apiLogger = logger.child({ context: "API" });
 
   const sqliteDb = createReadWriteDb(config.DATABASE_PATH);
-  runSqliteMigrations(sqliteDb);
+
+  const dataSource = createSqliteDataSource(config.DATABASE_PATH);
+  await dataSource.initialize();
 
   const openRouterClient = createOpenRouterClient(config.OPENROUTER_API_KEY);
 
@@ -19,7 +21,7 @@ const main = async () => {
     corsOrigin: config.CORS_ORIGIN,
     frontendUrl: config.FRONTEND_URL,
     logger: apiLogger,
-    sqliteDb,
+    dataSource,
     databasePath: config.DATABASE_PATH,
     internalServiceKey: config.INTERNAL_SERVICE_KEY,
     jwtSecret: config.JWT_SECRET,
@@ -69,6 +71,9 @@ const main = async () => {
       apiLogger.info(`Received ${signal}. Gracefully stopping API server...`);
       server.close(async () => {
         sqliteDb.close();
+        if (dataSource.isInitialized) {
+          await dataSource.destroy();
+        }
         if (AppDataSource.isInitialized) {
           await AppDataSource.destroy();
         }

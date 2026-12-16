@@ -4,10 +4,10 @@ import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AppDataSource, { initializeDatabase } from "../database/appDataSource.js";
-import { createAiClients } from "../services/aiClients.js";
+import { createAiClients } from "../services/ai/aiClients.js";
 import { ResumeDatabaseService } from "../services/database/resumeDatabaseService.js";
-import * as downloader from "../services/downloader.js";
-import { type JobProcessorServices, processJob, WorkerDispatcher } from "../services/workerDispatcher.js";
+import * as downloader from "../services/media/downloader.js";
+import { type JobProcessorServices, processJob, WorkerDispatcher } from "../services/pipeline/workerDispatcher.js";
 import type { IResumeDatabaseService } from "../types/database.js";
 import { ResumeStatus } from "../types/resume.js";
 
@@ -364,58 +364,68 @@ describe("Background Worker & Pool Dispatcher Concurrency", () => {
 describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
   it("should process queued link end-to-end, index chunks/vec, sync GitHub/Mega, and clean up temp dir", async () => {
     const crypto = await import("node:crypto");
-    const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
+    const { createSqliteDataSource } = await import("../database/appDataSource.js");
+    const { AnalyzedLinkEntity } = await import("../database/entities/AnalyzedLinkEntity.js");
+    const { NoteChunkEntity } = await import("../database/entities/NoteChunkEntity.js");
+    const { OAuthConnectionEntity } = await import("../database/entities/OAuthConnectionEntity.js");
+    const { UserEntity } = await import("../database/entities/UserEntity.js");
     const { encryptSecret } = await import("../utils/crypto.js");
-    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/linkPipelineWorker.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/pipeline/linkPipelineWorker.js");
 
     const encryptionKey = crypto.randomBytes(32).toString("hex");
-    const db = createReadWriteDb(":memory:");
-    runSqliteMigrations(db);
+    const dataSource = createSqliteDataSource(":memory:");
+    dataSource.setOptions({ synchronize: true });
+    await dataSource.initialize();
 
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "va-link-worker-"));
 
     try {
-      db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-1", "u1@example.com", "pw");
-      db.prepare(
-        "INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json) VALUES (?, ?, ?, ?, ?, ?)",
-      ).run("conn-gh", "user-1", "github", "101", encryptSecret("gho_secret", encryptionKey), JSON.stringify({ repo: "octocat/vault" }));
-      db.prepare(
-        "INSERT INTO oauth_connections (id, user_id, provider, external_id, encrypted_credentials, metadata_json) VALUES (?, ?, ?, ?, ?, ?)",
-      ).run(
-        "conn-mega",
-        "user-1",
-        "mega",
-        "mega@example.com",
-        encryptSecret(JSON.stringify({ sid: "s1" }), encryptionKey),
-        JSON.stringify({ mega_folder: "/Vault" }),
-      );
-      db.prepare("INSERT INTO oauth_connections (id, user_id, provider, external_id, metadata_json) VALUES (?, ?, ?, ?, ?)").run(
-        "conn-tg",
-        "user-1",
-        "telegram",
-        "555444333",
-        "{}",
-      );
+      await dataSource.getRepository(UserEntity).save({ id: "user-1", email: "u1@example.com", passwordHash: "pw" });
+      await dataSource.getRepository(OAuthConnectionEntity).save([
+        {
+          id: "conn-gh",
+          userId: "user-1",
+          provider: "github",
+          externalId: "101",
+          encryptedCredentials: encryptSecret("gho_secret", encryptionKey),
+          metadataJson: JSON.stringify({ repo: "octocat/vault" }),
+        },
+        {
+          id: "conn-mega",
+          userId: "user-1",
+          provider: "mega",
+          externalId: "mega@example.com",
+          encryptedCredentials: encryptSecret(JSON.stringify({ sid: "s1" }), encryptionKey),
+          metadataJson: JSON.stringify({ mega_folder: "/Vault" }),
+        },
+        {
+          id: "conn-tg",
+          userId: "user-1",
+          provider: "telegram",
+          externalId: "555444333",
+          metadataJson: "{}",
+        },
+      ]);
 
-      db.prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)").run(
-        "link-1",
-        "user-1",
-        "youtube",
-        "https://www.youtube.com/watch?v=abc",
-        "queued",
-      );
+      await dataSource.getRepository(AnalyzedLinkEntity).save({
+        id: "link-1",
+        userId: "user-1",
+        platform: "youtube",
+        canonicalUrl: "https://www.youtube.com/watch?v=abc",
+        status: "queued",
+      });
 
-      const claimed = claimNextQueuedLink(db);
+      const claimed = await claimNextQueuedLink(dataSource);
       expect(claimed?.id).toBe("link-1");
       expect(claimed?.status).toBe("processing");
-      expect(claimNextQueuedLink(db)).toBeNull();
+      expect(await claimNextQueuedLink(dataSource)).toBeNull();
       if (!claimed) throw new Error("Expected claimed job");
 
       const jobDir = path.join(tmpRoot, "link-1");
       fs.mkdirSync(jobDir, { recursive: true });
       const webhookCalls: unknown[] = [];
 
-      await processAnalyzedLinkJob(db, claimed, {
+      await processAnalyzedLinkJob(dataSource, claimed, {
         tempDir: tmpRoot,
         encryptionKey,
         openRouterClient: {
@@ -441,63 +451,67 @@ describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
           })),
         pushGitHubFn: async () => ({ github_path: "youtube/engineering/wal-mode-guide.md", github_commit_sha: "sha123" }),
         pushMegaFn: async () => ({ mega_file_id: "mega-id-1" }),
-        sendWebhookFn: async (_db, payload) => {
+        sendWebhookFn: async (_ds, payload) => {
           webhookCalls.push(payload);
           return { success: true, attempts: 1 };
         },
       });
 
-      const updated = db.prepare("SELECT * FROM analyzed_links WHERE id = ?").get("link-1") as Record<string, unknown>;
+      const updated = await dataSource.getRepository(AnalyzedLinkEntity).findOneByOrFail({ id: "link-1" });
       expect(updated.status).toBe("completed");
       expect(updated.title).toBe("WAL Mode Guide");
-      expect(updated.github_path).toBe("youtube/engineering/wal-mode-guide.md");
-      expect(updated.github_commit_sha).toBe("sha123");
-      expect(updated.mega_file_id).toBe("mega-id-1");
+      expect(updated.githubPath).toBe("youtube/engineering/wal-mode-guide.md");
+      expect(updated.githubCommitSha).toBe("sha123");
+      expect(updated.megaFileId).toBe("mega-id-1");
 
-      const chunkCount = (db.prepare("SELECT COUNT(*) as c FROM note_chunks WHERE link_id = ?").get("link-1") as { c: number }).c;
+      const chunkCount = await dataSource.getRepository(NoteChunkEntity).countBy({ linkId: "link-1" });
       expect(chunkCount).toBe(4);
       expect(fs.existsSync(jobDir)).toBe(false);
       expect(webhookCalls).toHaveLength(1);
     } finally {
-      db.close();
+      await dataSource.destroy();
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 
   it("should mark job failed, clean up temp dir on error, and retry webhook with backoff", async () => {
     const crypto = await import("node:crypto");
-    const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
-    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/linkPipelineWorker.js");
-    const { sendAnalysisCompletedWebhook } = await import("../services/webhookService.js");
+    const { createSqliteDataSource } = await import("../database/appDataSource.js");
+    const { AnalyzedLinkEntity } = await import("../database/entities/AnalyzedLinkEntity.js");
+    const { OAuthConnectionEntity } = await import("../database/entities/OAuthConnectionEntity.js");
+    const { UserEntity } = await import("../database/entities/UserEntity.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/pipeline/linkPipelineWorker.js");
+    const { sendAnalysisCompletedWebhook } = await import("../services/notifications/webhookService.js");
 
     const encryptionKey = crypto.randomBytes(32).toString("hex");
-    const db = createReadWriteDb(":memory:");
-    runSqliteMigrations(db);
+    const dataSource = createSqliteDataSource(":memory:");
+    dataSource.setOptions({ synchronize: true });
+    await dataSource.initialize();
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "va-link-fail-"));
 
     try {
-      db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-1", "u1@example.com", "pw");
-      db.prepare("INSERT INTO oauth_connections (id, user_id, provider, external_id, metadata_json) VALUES (?, ?, ?, ?, ?)").run(
-        "conn-tg",
-        "user-1",
-        "telegram",
-        "555444333",
-        "{}",
-      );
-      db.prepare("INSERT INTO analyzed_links (id, user_id, platform, canonical_url, status) VALUES (?, ?, ?, ?, ?)").run(
-        "link-fail",
-        "user-1",
-        "youtube",
-        "https://www.youtube.com/watch?v=fail",
-        "queued",
-      );
+      await dataSource.getRepository(UserEntity).save({ id: "user-1", email: "u1@example.com", passwordHash: "pw" });
+      await dataSource.getRepository(OAuthConnectionEntity).save({
+        id: "conn-tg",
+        userId: "user-1",
+        provider: "telegram",
+        externalId: "555444333",
+        metadataJson: "{}",
+      });
+      await dataSource.getRepository(AnalyzedLinkEntity).save({
+        id: "link-fail",
+        userId: "user-1",
+        platform: "youtube",
+        canonicalUrl: "https://www.youtube.com/watch?v=fail",
+        status: "queued",
+      });
 
-      const claimed = claimNextQueuedLink(db);
+      const claimed = await claimNextQueuedLink(dataSource);
       if (!claimed) throw new Error("Expected claimed job");
       const jobDir = path.join(tmpRoot, "link-fail");
       fs.mkdirSync(jobDir, { recursive: true });
 
-      await processAnalyzedLinkJob(db, claimed, {
+      await processAnalyzedLinkJob(dataSource, claimed, {
         tempDir: tmpRoot,
         encryptionKey,
         openRouterClient: {
@@ -510,19 +524,16 @@ describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
         sendWebhookFn: async () => ({ success: true, attempts: 1 }),
       });
 
-      const failedRow = db.prepare("SELECT status, error_message FROM analyzed_links WHERE id = ?").get("link-fail") as {
-        status: string;
-        error_message: string;
-      };
+      const failedRow = await dataSource.getRepository(AnalyzedLinkEntity).findOneByOrFail({ id: "link-fail" });
       expect(failedRow.status).toBe("failed");
-      expect(failedRow.error_message).toContain("yt-dlp failed: 404");
+      expect(failedRow.errorMessage).toContain("yt-dlp failed: 404");
       expect(fs.existsSync(jobDir)).toBe(false);
 
       // Verify webhook retry with backoff
       const postFn = vi.fn().mockRejectedValueOnce(new Error("ECONNREFUSED")).mockResolvedValueOnce({ status: 200 });
 
       const webhookResult = await sendAnalysisCompletedWebhook(
-        db,
+        dataSource,
         {
           userId: "user-1",
           linkId: "link-fail",
@@ -546,7 +557,7 @@ describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
       expect(webhookResult).toEqual({ success: true, attempts: 2 });
       expect(postFn).toHaveBeenCalledTimes(2);
     } finally {
-      db.close();
+      await dataSource.destroy();
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });

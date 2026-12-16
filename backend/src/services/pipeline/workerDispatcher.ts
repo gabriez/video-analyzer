@@ -1,27 +1,27 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { getConfig } from "../config.js";
-import { logger as defaultLogger } from "../logger.js";
-import type { AiClients } from "../types/ai.js";
-import type { IResumeDatabaseService } from "../types/database.js";
-import type { Logger } from "../types/logger.js";
-import type { ResumeEntityDTO } from "../types/resume.js";
-import type { JobProcessorServices, ProcessJobOptions, WorkerDispatcherOptions } from "../types/worker.js";
-import { getAiClients } from "./aiClients.js";
-import { getResumeDatabaseService } from "./database/resumeDatabaseService.js";
-import { downloadVideo } from "./downloader.js";
-import { extractAudio, extractFrames } from "./mediaExtractor.js";
-import { hasAudioStream } from "./mediaProbe.js";
-import { transcribeAudio } from "./sttService.js";
-import { analyzeVideoContext } from "./visionService.js";
-import { sendWebhookNotification } from "./webhookService.js";
+import { getConfig } from "../../config.js";
+import { logger as defaultLogger } from "../../logger.js";
+import type { AiClients } from "../../types/ai.js";
+import type { IResumeDatabaseService } from "../../types/database.js";
+import type { Logger } from "../../types/logger.js";
+import type { ResumeEntityDTO } from "../../types/resume.js";
+import type { JobProcessorServices, ProcessJobOptions, WorkerDispatcherOptions } from "../../types/worker.js";
+import { getAiClients } from "../ai/aiClients.js";
+import { transcribeAudio } from "../ai/sttService.js";
+import { analyzeVideoContext } from "../ai/visionService.js";
+import { getResumeDatabaseService } from "../database/resumeDatabaseService.js";
+import { downloadVideo } from "../media/downloader.js";
+import { extractAudio, extractFrames } from "../media/mediaExtractor.js";
+import { hasAudioStream } from "../media/mediaProbe.js";
+import { sendWebhookNotification } from "../notifications/webhookService.js";
 
 export type {
   JobProcessorServices,
   ProcessJobOptions,
   WorkerDispatcherOptions,
-} from "../types/worker.js";
+} from "../../types/worker.js";
 
 export const defaultJobProcessorServices: JobProcessorServices = {
   downloadVideo,

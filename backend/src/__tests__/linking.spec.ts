@@ -1,8 +1,12 @@
+import "reflect-metadata";
+
 import crypto from "node:crypto";
-import type Database from "better-sqlite3";
+import type { DataSource } from "typeorm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createReadWriteDb, runSqliteMigrations } from "../database/sqlite.js";
+import { createSqliteDataSource } from "../database/appDataSource.js";
+import { OAuthConnectionEntity } from "../database/entities/OAuthConnectionEntity.js";
+import { UserEntity } from "../database/entities/UserEntity.js";
 import { buildGitHubAuthUrl, type GitHubOAuthConfig, handleGitHubCallback, setGitHubTargetRepo } from "../services/linking/githubOAuth.js";
 import { linkMegaAccount } from "../services/linking/megaLink.js";
 import { generateTelegramLinkToken, verifyAndConsumeToken } from "../services/linking/telegramLink.js";
@@ -11,46 +15,51 @@ import { decryptSecret } from "../utils/crypto.js";
 describe("Account Linking & OAuth Flows", () => {
   const encryptionKey = crypto.randomBytes(32).toString("hex");
   const stateSecret = "test-oauth-state-secret";
-  let db: Database.Database;
+  let dataSource: DataSource;
 
-  beforeEach(() => {
-    db = createReadWriteDb(":memory:");
-    runSqliteMigrations(db);
-    db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run("user-1", "u1@example.com", "pw-hash");
+  beforeEach(async () => {
+    dataSource = createSqliteDataSource(":memory:");
+    dataSource.setOptions({ synchronize: true });
+    await dataSource.initialize();
+    await dataSource.getRepository(UserEntity).save({
+      id: "user-1",
+      email: "u1@example.com",
+      passwordHash: "pw-hash",
+    });
   });
 
-  afterEach(() => {
-    db.close();
+  afterEach(async () => {
+    await dataSource.destroy();
   });
 
   describe("Telegram One-Time Deep Link", () => {
-    it("should generate a deep link and atomically verify & consume a valid OTP token once", () => {
-      const { token, deepLink } = generateTelegramLinkToken(db, "user-1", "MyVideoBot");
+    it("should generate a deep link and atomically verify & consume a valid OTP token once", async () => {
+      const { token, deepLink } = await generateTelegramLinkToken(dataSource, "user-1", "MyVideoBot");
       expect(deepLink).toBe(`https://t.me/MyVideoBot?start=${token}`);
 
       // First verification succeeds
-      const firstResult = verifyAndConsumeToken(db, token, "99887766");
+      const firstResult = await verifyAndConsumeToken(dataSource, token, "99887766");
       expect(firstResult).toEqual({ ok: true, userId: "user-1" });
 
-      const conn = db.prepare("SELECT provider, external_id FROM oauth_connections WHERE user_id = ? AND provider = 'telegram'").get("user-1") as {
-        provider: string;
-        external_id: string;
-      };
-      expect(conn).toEqual({ provider: "telegram", external_id: "99887766" });
+      const conn = await dataSource.getRepository(OAuthConnectionEntity).findOne({
+        where: { userId: "user-1", provider: "telegram" },
+      });
+      expect(conn?.provider).toBe("telegram");
+      expect(conn?.externalId).toBe("99887766");
 
       // Replay with same token fails
-      const replayResult = verifyAndConsumeToken(db, token, "99887766");
+      const replayResult = await verifyAndConsumeToken(dataSource, token, "99887766");
       expect(replayResult).toEqual({ ok: false, reason: "invalid_or_expired" });
     });
 
-    it("should reject an expired or unknown Telegram OTP token", () => {
-      const { token } = generateTelegramLinkToken(db, "user-1", "MyVideoBot", -5);
-      expect(verifyAndConsumeToken(db, token, "99887766")).toEqual({
+    it("should reject an expired or unknown Telegram OTP token", async () => {
+      const { token } = await generateTelegramLinkToken(dataSource, "user-1", "MyVideoBot", -5);
+      expect(await verifyAndConsumeToken(dataSource, token, "99887766")).toEqual({
         ok: false,
         reason: "invalid_or_expired",
       });
 
-      expect(verifyAndConsumeToken(db, "non-existent-token", "99887766")).toEqual({
+      expect(await verifyAndConsumeToken(dataSource, "non-existent-token", "99887766")).toEqual({
         ok: false,
         reason: "invalid_or_expired",
       });
@@ -63,7 +72,7 @@ describe("Account Linking & OAuth Flows", () => {
       const plaintextPassword = "super-secret-mega-password";
 
       const result = await linkMegaAccount(
-        db,
+        dataSource,
         {
           userId: "user-1",
           email: "mega@example.com",
@@ -83,15 +92,16 @@ describe("Account Linking & OAuth Flows", () => {
         megaFolder: "/Vault/Videos",
       });
 
-      const row = db
-        .prepare("SELECT external_id, encrypted_credentials, metadata_json FROM oauth_connections WHERE user_id = ? AND provider = 'mega'")
-        .get("user-1") as { external_id: string; encrypted_credentials: string; metadata_json: string };
+      const row = await dataSource.getRepository(OAuthConnectionEntity).findOne({
+        where: { userId: "user-1", provider: "mega" },
+      });
+      if (!row?.encryptedCredentials) throw new Error("Expected mega connection row");
 
-      expect(row.external_id).toBe("mega@example.com");
-      expect(row.encrypted_credentials).not.toContain(plaintextPassword);
-      expect(row.metadata_json).toBe(JSON.stringify({ mega_folder: "/Vault/Videos" }));
+      expect(row.externalId).toBe("mega@example.com");
+      expect(row.encryptedCredentials).not.toContain(plaintextPassword);
+      expect(row.metadataJson).toBe(JSON.stringify({ mega_folder: "/Vault/Videos" }));
 
-      const decrypted = JSON.parse(decryptSecret(row.encrypted_credentials, encryptionKey)) as typeof mockSession;
+      const decrypted = JSON.parse(decryptSecret(row.encryptedCredentials, encryptionKey)) as typeof mockSession;
       expect(decrypted).toEqual(mockSession);
     });
   });
@@ -112,7 +122,7 @@ describe("Account Linking & OAuth Flows", () => {
       expect(parsed.searchParams.get("scope")).toBe("repo");
       expect(parsed.searchParams.get("state")).toBe(state);
 
-      const callbackResult = await handleGitHubCallback(db, { code: "oauth-code-123", state }, ghConfig, {
+      const callbackResult = await handleGitHubCallback(dataSource, { code: "oauth-code-123", state }, ghConfig, {
         exchangeCode: async () => "gho_realAccessToken999",
         fetchUser: async () => ({ id: 424242, login: "octocat" }),
       });
@@ -123,15 +133,16 @@ describe("Account Linking & OAuth Flows", () => {
         login: "octocat",
       });
 
-      setGitHubTargetRepo(db, "user-1", "octocat/obsidian-vault");
+      await setGitHubTargetRepo(dataSource, "user-1", "octocat/obsidian-vault");
 
-      const row = db
-        .prepare("SELECT external_id, encrypted_credentials, metadata_json FROM oauth_connections WHERE user_id = ? AND provider = 'github'")
-        .get("user-1") as { external_id: string; encrypted_credentials: string; metadata_json: string };
+      const row = await dataSource.getRepository(OAuthConnectionEntity).findOne({
+        where: { userId: "user-1", provider: "github" },
+      });
+      if (!row?.encryptedCredentials) throw new Error("Expected github connection row");
 
-      expect(row.external_id).toBe("424242");
-      expect(decryptSecret(row.encrypted_credentials, encryptionKey)).toBe("gho_realAccessToken999");
-      expect(JSON.parse(row.metadata_json)).toEqual({
+      expect(row.externalId).toBe("424242");
+      expect(decryptSecret(row.encryptedCredentials, encryptionKey)).toBe("gho_realAccessToken999");
+      expect(JSON.parse(row.metadataJson)).toEqual({
         login: "octocat",
         repo: "octocat/obsidian-vault",
       });
@@ -142,7 +153,7 @@ describe("Account Linking & OAuth Flows", () => {
       const tamperedState = `${state}tampered`;
 
       await expect(
-        handleGitHubCallback(db, { code: "oauth-code-123", state: tamperedState }, ghConfig, {
+        handleGitHubCallback(dataSource, { code: "oauth-code-123", state: tamperedState }, ghConfig, {
           exchangeCode: async () => "gho_neverCalled",
           fetchUser: async () => ({ id: 1, login: "nobody" }),
         }),

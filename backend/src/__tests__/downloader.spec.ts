@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DownloadError, DownloadTimeoutError, downloadVideo } from "../services/downloader.js";
+import { DownloadError, DownloadTimeoutError, downloadVideo } from "../services/media/downloader.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

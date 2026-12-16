@@ -1,8 +1,11 @@
 import axios, { AxiosError } from "axios";
 
-import { getConfig } from "../config.js";
-import { logger as defaultLogger } from "../logger.js";
-import type { WebhookDeliveryOptions, WebhookDeliveryResult, WebhookPayload } from "../types/webhook.js";
+import type { DataSource } from "typeorm";
+
+import { getConfig } from "../../config.js";
+import { OAuthConnectionRepository } from "../../database/repositories/OAuthConnectionRepository.js";
+import { logger as defaultLogger } from "../../logger.js";
+import type { WebhookDeliveryOptions, WebhookDeliveryResult, WebhookPayload } from "../../types/webhook.js";
 
 export class WebhookDeliveryError extends Error {
   constructor(
@@ -18,7 +21,7 @@ export type {
   WebhookDeliveryOptions,
   WebhookDeliveryResult,
   WebhookPayload,
-} from "../types/webhook.js";
+} from "../../types/webhook.js";
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -176,15 +179,15 @@ export interface AnalysisCompletedWebhookOptions {
  * `POST /webhook/analysis-completed` to n8n with `X-Internal-Service-Key` and exponential backoff.
  */
 export async function sendAnalysisCompletedWebhook(
-  db: import("better-sqlite3").Database,
+  dataSource: DataSource,
   input: AnalysisCompletedWebhookInput,
   options: AnalysisCompletedWebhookOptions = {},
 ): Promise<WebhookDeliveryResult & { skipped?: boolean }> {
-  const tgRow = db.prepare("SELECT external_id FROM oauth_connections WHERE user_id = ? AND provider = 'telegram'").get(input.userId) as
-    | { external_id: string | null }
-    | undefined;
+  const connectionRepo = new OAuthConnectionRepository(dataSource);
+  const tgConn = await connectionRepo.findByUserAndProvider(input.userId, "telegram");
+  const telegramChatId = tgConn?.externalId ?? null;
 
-  if (!tgRow?.external_id) {
+  if (!telegramChatId) {
     return { success: true, attempts: 0, skipped: true };
   }
 
@@ -220,7 +223,7 @@ export async function sendAnalysisCompletedWebhook(
   };
 
   const payload = {
-    telegram_chat_id: tgRow.external_id,
+    telegram_chat_id: telegramChatId,
     link_id: input.linkId,
     title: input.title,
     summary_tldr: input.summaryTldr,

@@ -1,7 +1,7 @@
 import http from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { sendWebhookNotification, WebhookDeliveryError, type WebhookPayload } from "../services/webhookService.js";
+import { sendWebhookNotification, WebhookDeliveryError, type WebhookPayload } from "../services/notifications/webhookService.js";
 
 describe("Webhook Delivery Service with Exponential Backoff", () => {
   let server: http.Server;

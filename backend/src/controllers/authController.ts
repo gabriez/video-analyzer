@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
-import type Database from "better-sqlite3";
 import type { Request, Response } from "express";
+import type { DataSource } from "typeorm";
 import { z } from "zod";
 
+import { UserRepository } from "../database/repositories/UserRepository.js";
 import { signUserToken } from "../middleware/auth.js";
 
 const credentialsSchema = z.object({
@@ -31,19 +32,23 @@ function verifyPassword(password: string, storedHash: string): boolean {
  * Handles user registration and login with injected SQLite database and JWT secret.
  */
 export class AuthController {
-  constructor(
-    private readonly db: Database.Database,
-    private readonly jwtSecret: string,
-  ) {}
+  private readonly userRepo: UserRepository;
 
-  register = (req: Request, res: Response): void => {
+  constructor(
+    dataSource: DataSource,
+    private readonly jwtSecret: string,
+  ) {
+    this.userRepo = new UserRepository(dataSource);
+  }
+
+  register = async (req: Request, res: Response): Promise<void> => {
     const parsed = credentialsSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid email or password (min 8 chars)" });
       return;
     }
 
-    const existing = this.db.prepare("SELECT id FROM users WHERE email = ?").get(parsed.data.email) as { id: string } | undefined;
+    const existing = await this.userRepo.findByEmail(parsed.data.email);
     if (existing) {
       res.status(409).json({ error: "Email already registered" });
       return;
@@ -52,7 +57,7 @@ export class AuthController {
     const userId = crypto.randomUUID();
     const passwordHash = hashPassword(parsed.data.password);
 
-    this.db.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").run(userId, parsed.data.email, passwordHash);
+    await this.userRepo.createUser({ id: userId, email: parsed.data.email, passwordHash });
 
     const token = signUserToken(userId, this.jwtSecret);
     res.status(201).json({
@@ -61,18 +66,16 @@ export class AuthController {
     });
   };
 
-  login = (req: Request, res: Response): void => {
+  login = async (req: Request, res: Response): Promise<void> => {
     const parsed = credentialsSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "Invalid email or password" });
       return;
     }
 
-    const user = this.db.prepare("SELECT id, email, password_hash FROM users WHERE email = ?").get(parsed.data.email) as
-      | { id: string; email: string; password_hash: string }
-      | undefined;
+    const user = await this.userRepo.findByEmail(parsed.data.email);
 
-    if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
+    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }

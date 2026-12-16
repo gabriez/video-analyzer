@@ -1,4 +1,4 @@
-import type { NoteChunk } from "./noteBuilder.js";
+import type { NoteChunk } from "../pipeline/noteBuilder.js";
 
 export const EMBEDDING_DIMENSIONS = 768;
 const DEFAULT_EMBEDDING_MODEL = "google/gemini-embedding-001";

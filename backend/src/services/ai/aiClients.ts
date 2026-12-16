@@ -1,7 +1,7 @@
 import { OpenAI } from "openai";
 
-import { getConfig } from "../config.js";
-import type { AiClients } from "../types/ai.js";
+import { getConfig } from "../../config.js";
+import type { AiClients } from "../../types/ai.js";
 
 /**
  * Creates persistent, singleton-ready OpenAI client instances:

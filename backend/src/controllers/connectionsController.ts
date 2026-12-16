@@ -1,14 +1,15 @@
-import type Database from "better-sqlite3";
 import type { Request, Response } from "express";
+import type { DataSource } from "typeorm";
 import { z } from "zod";
 
+import { OAuthConnectionRepository } from "../database/repositories/OAuthConnectionRepository.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
 import { buildGitHubAuthUrl, type GitHubOAuthConfig, handleGitHubCallback, setGitHubTargetRepo } from "../services/linking/githubOAuth.js";
 import { linkMegaAccount } from "../services/linking/megaLink.js";
 import { generateTelegramLinkToken } from "../services/linking/telegramLink.js";
 
 export interface ConnectionsControllerDeps {
-  db: Database.Database;
+  dataSource: DataSource;
   jwtSecret: string;
   encryptionKey: string;
   githubConfig?: GitHubOAuthConfig;
@@ -31,24 +32,25 @@ const megaSchema = z.object({
  * Handles GitHub, Mega Sync, and Telegram account linking endpoints.
  */
 export class ConnectionsController {
-  constructor(private readonly deps: ConnectionsControllerDeps) {}
+  private readonly connectionRepo: OAuthConnectionRepository;
 
-  getStatus = (req: Request, res: Response): void => {
+  constructor(private readonly deps: ConnectionsControllerDeps) {
+    this.connectionRepo = new OAuthConnectionRepository(deps.dataSource);
+  }
+
+  getStatus = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
 
-    const rows = this.deps.db.prepare("SELECT provider, metadata_json FROM oauth_connections WHERE user_id = ?").all(userId) as Array<{
-      provider: string;
-      metadata_json: string | null;
-    }>;
+    const rows = await this.connectionRepo.listByUser(userId);
 
     const byProvider = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
       try {
-        byProvider.set(row.provider, row.metadata_json ? (JSON.parse(row.metadata_json) as Record<string, unknown>) : {});
+        byProvider.set(row.provider, row.metadataJson ? (JSON.parse(row.metadataJson) as Record<string, unknown>) : {});
       } catch {
         byProvider.set(row.provider, {});
       }
@@ -120,7 +122,7 @@ export class ConnectionsController {
     }
 
     try {
-      await handleGitHubCallback(this.deps.db, { code, state }, this.deps.githubConfig);
+      await handleGitHubCallback(this.deps.dataSource, { code, state }, this.deps.githubConfig);
       res.redirect(`${frontendBase}/settings?github=connected`);
     } catch (err) {
       const reason = err instanceof Error ? err.message : "oauth_failed";
@@ -129,7 +131,7 @@ export class ConnectionsController {
     }
   };
 
-  setGitHubRepo = (req: Request, res: Response): void => {
+  setGitHubRepo = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
@@ -141,7 +143,7 @@ export class ConnectionsController {
       return;
     }
     try {
-      setGitHubTargetRepo(this.deps.db, userId, parsed.data.repo);
+      await setGitHubTargetRepo(this.deps.dataSource, userId, parsed.data.repo);
       res.status(200).json({ repo: parsed.data.repo });
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : "GitHub connection not found" });
@@ -160,7 +162,7 @@ export class ConnectionsController {
       return;
     }
     try {
-      const result = await linkMegaAccount(this.deps.db, {
+      const result = await linkMegaAccount(this.deps.dataSource, {
         userId,
         email: parsed.data.email,
         password: parsed.data.password,
@@ -174,14 +176,14 @@ export class ConnectionsController {
     }
   };
 
-  generateTelegramToken = (req: Request, res: Response): void => {
+  generateTelegramToken = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
     const botUsername = this.deps.telegramBotUsername || "VideoVaultBot";
-    const result = generateTelegramLinkToken(this.deps.db, userId, botUsername);
+    const result = await generateTelegramLinkToken(this.deps.dataSource, userId, botUsername);
     res.status(200).json({ deepLink: result.deepLink, expiresAt: result.expiresAt });
   };
 }

@@ -203,6 +203,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
   let tmpDir: string;
   let dbPath: string;
   let sqliteDb: import("better-sqlite3").Database;
+  let dataSource: import("typeorm").DataSource;
   let server: Server;
   let baseUrl: string;
 
@@ -211,10 +212,14 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const { vi } = await import("vitest");
+    const { createSqliteDataSource } = await import("../database/appDataSource.js");
     const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
 
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "va-api-sqlite-"));
     dbPath = path.join(tmpDir, "app.db");
+    dataSource = createSqliteDataSource(dbPath);
+    dataSource.setOptions({ synchronize: true });
+    await dataSource.initialize();
     sqliteDb = createReadWriteDb(dbPath);
     runSqliteMigrations(sqliteDb);
 
@@ -223,7 +228,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
 
     const app = createApp({
       bearerToken: "legacy-unused",
-      sqliteDb,
+      dataSource,
       databasePath: dbPath,
       internalServiceKey: INTERNAL_KEY,
       jwtSecret: JWT_SECRET,
@@ -253,6 +258,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     await new Promise<void>((resolve, reject) => {
       server.close((err) => (err ? reject(err) : resolve()));
     });
+    await dataSource.destroy();
     sqliteDb.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -287,7 +293,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     expect(unauthIngest.status).toBe(401);
 
     // 4. Verify Telegram OTP token via internal endpoint
-    const { token: otpToken } = generateTelegramLinkToken(sqliteDb, regData.user.id, "TestBot");
+    const { token: otpToken } = await generateTelegramLinkToken(dataSource, regData.user.id, "TestBot");
     const verifyRes = await fetch(`${baseUrl}/api/v1/auth/telegram/verify`, {
       method: "POST",
       headers: {
