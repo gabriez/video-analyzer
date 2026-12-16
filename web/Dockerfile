@@ -22,4 +22,5 @@ ENV NODE_ENV=production
 COPY --from=builder /app/web/.next/standalone ./
 COPY --from=builder /app/web/.next/static ./web/.next/static
 EXPOSE 3000
-CMD ["node", "web/server.js"]
+CMD ["ls", "-la", "/app/web"]
+# CMD ["node", "/app/web/server.js"]

@@ -12,6 +12,7 @@ services:
     environment:
       - PORT=3000
       - DATABASE_PATH=/app/data/app.db
+      - JWT_SECRET=${JWT_SECRET}
       - API_BEARER_TOKEN=${API_BEARER_TOKEN:-secret-lan-token}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY}
@@ -37,6 +38,8 @@ services:
     container_name: video-analyzer-worker
     restart: unless-stopped
     command: ["node", "dist/src/worker.js"]
+    env_file:
+      - .env
     environment:
       - DATABASE_PATH=/app/data/app.db
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
