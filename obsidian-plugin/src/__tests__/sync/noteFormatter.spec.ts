@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNotePath, formatLinkAsMarkdown, parseTags, sanitizePathSegment } from "../sync/noteFormatter";
-import type { AnalyzedLinkDetail } from "../types";
+import { buildNotePath, formatLinkAsMarkdown, parseTags, sanitizePathSegment } from "../../sync/noteFormatter";
+import type { AnalyzedLinkDetail } from "../../types";
 
 describe("noteFormatter", () => {
   it("sanitizes unsafe path characters and falls back when empty", () => {

@@ -18,6 +18,11 @@ Always adhere to the following order of execution when validating work:
 2. **Build & Type Compilation**: Run `pnpm run type-check` followed by `pnpm run build` (`tsc -p tsconfig.build.json`) to verify strict TypeScript typing and error-free build output.
 3. **Lint & Code Style**: Run `pnpm run lint` and `pnpm run format:check` (Biome) to ensure clean code standards and consistent formatting.
 
+### Zero Test Skipping (Mandatory)
+
+- **Never Skip Tests Before Commits**: Running and passing the full test suite (`pnpm run test:run`) is strictly mandatory before every commit. Never bypass pre-commit hooks or test execution by any means (e.g., `git commit --no-verify`, `-n`, `HUSKY=0`, or modifying hook scripts to skip checks).
+- **Never Skip Tests in Code**: Never disable, bypass, or mute tests in source/test files (e.g., `.skip`, `.todo`, `.only`, `xit`, `xdescribe`, conditional early returns, or commenting out failing assertions). Fix the underlying code or test instead.
+
 ## 4. Requirement & Edge-Case Definition
 
 - **Clarify Before Implementing**: Never write production code based on assumptions. Always specify and confirm precise system requirements with the user beforehand.

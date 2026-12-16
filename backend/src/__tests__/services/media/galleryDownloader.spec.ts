@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ingestMedia, VideoGuardrailError } from "../services/media/downloader.js";
-import { downloadGallery, GalleryDownloadError, GalleryDownloadTimeoutError } from "../services/media/galleryDownloader.js";
+import { ingestMedia, VideoGuardrailError } from "../../../services/media/downloader.js";
+import { downloadGallery, GalleryDownloadError, GalleryDownloadTimeoutError } from "../../../services/media/galleryDownloader.js";
 
 describe("Gallery Downloader & Unified Media Ingestion", () => {
   let tmpDir: string;

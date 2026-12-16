@@ -4,9 +4,9 @@ vi.mock("obsidian", () => ({
   requestUrl: vi.fn(),
 }));
 
-import { BackendClient } from "../api/backendClient";
-import { syncNotesToVault, type VaultAdapterLike, type VaultFileLike } from "../sync/noteSync";
-import { DEFAULT_SETTINGS, type VideoAnalyzerSettings } from "../types";
+import { BackendClient } from "../../api/backendClient";
+import { syncNotesToVault, type VaultAdapterLike, type VaultFileLike } from "../../sync/noteSync";
+import { DEFAULT_SETTINGS, type VideoAnalyzerSettings } from "../../types";
 
 class InMemoryVault implements VaultAdapterLike {
   readonly folders = new Set<string>();

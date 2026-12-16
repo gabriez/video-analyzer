@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
 
-import { decryptSecret, encryptSecret } from "../utils/crypto.js";
+import { decryptSecret, encryptSecret } from "../../utils/crypto.js";
 
 describe("AES-256-GCM Crypto Helper", () => {
   const validHexKey = crypto.randomBytes(32).toString("hex");

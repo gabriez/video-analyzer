@@ -1,19 +1,19 @@
 import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-import { pushNoteToGitHub, sanitizePathSegment } from "../services/sync/githubSync.js";
-import { type MegaFileNodeLike, MegaSessionExpiredError, pushNoteToMega } from "../services/sync/megaSync.js";
-import { encryptSecret } from "../utils/crypto.js";
+import { pushNoteToGitHub, sanitizePathSegment } from "../../../services/sync/githubSync.js";
+import { type MegaFileNodeLike, MegaSessionExpiredError, pushNoteToMega } from "../../../services/sync/megaSync.js";
+import { encryptSecret } from "../../../utils/crypto.js";
 
 describe("Immutable External Sync (GitHub & Mega)", () => {
   const encryptionKey = crypto.randomBytes(32).toString("hex");
 
   describe("GitHub Sync Service", () => {
     it("should sanitize social_media, category, and slug against path traversal", () => {
-      expect(sanitizePathSegment("../../etc/passwd")).toBe("etc-passwd");
+      expect(sanitizePathSegment("../../../../etc/passwd")).toBe("etc-passwd");
       expect(sanitizePathSegment("YouTube / Shorts!")).toBe("youtube-shorts");
       expect(sanitizePathSegment("Educación & Tecnología")).toBe("educacion-tecnologia");
-      expect(sanitizePathSegment("../..///")).toBe("note");
+      expect(sanitizePathSegment("../../../..///")).toBe("note");
     });
 
     it("should push note with create-only semantics and append suffix on 422 collision", async () => {
@@ -28,7 +28,7 @@ describe("Immutable External Sync (GitHub & Mega)", () => {
           encryptedCredentials: encryptedToken,
           repo: "octocat/obsidian-vault",
           socialMedia: "youtube",
-          category: "../../engineering",
+          category: "../../../../engineering",
           slug: "SQLite WAL Guide",
           markdownContent: "# SQLite WAL Guide\n",
           encryptionKey,

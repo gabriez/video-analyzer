@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 
-import { type AuthenticatedRequest, createAuthMiddleware, requireInternalServiceKey, requireUserAuth, signUserToken } from "../middleware/auth.js";
+import { type AuthenticatedRequest, createAuthMiddleware, requireInternalServiceKey, requireUserAuth, signUserToken } from "../../middleware/auth.js";
 
 function mockRequestResponse(headers: Record<string, string | string[]> = {}) {
   const req = {

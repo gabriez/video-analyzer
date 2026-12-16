@@ -1,33 +1,48 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import AppDataSource, { initializeDatabase } from "#database/appDataSource.js";
+import { createSqliteDataSource } from "#database/appDataSource.js";
 import { ResumeEntity } from "#database/entities/ResumeEntity.js";
-import { ResumeStatus } from "../types/resume.js";
+import { ResumeStatus } from "../../types/resume.js";
 
 describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
+  let tempDir: string;
+  let dataSource: DataSource;
+
   beforeAll(async () => {
-    await initializeDatabase();
-    await AppDataSource.synchronize();
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "db-lifecycle-test-"));
+    dataSource = createSqliteDataSource(path.join(tempDir, "test.sqlite"));
+    await dataSource.initialize();
+    await dataSource.query("PRAGMA journal_mode = WAL;");
+    await dataSource.query("PRAGMA busy_timeout = 5000;");
+    await dataSource.query("PRAGMA synchronous = NORMAL;");
+    await dataSource.synchronize();
   });
 
   afterAll(async () => {
-    if (AppDataSource.isInitialized) {
-      await AppDataSource.destroy();
+    if (dataSource?.isInitialized) {
+      await dataSource.destroy();
+    }
+    if (tempDir && fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
   beforeEach(async () => {
-    const repository = AppDataSource.getRepository(ResumeEntity);
+    const repository = dataSource.getRepository(ResumeEntity);
     await repository.clear();
   });
 
   it("should initialize the SQLite data source successfully", () => {
-    expect(AppDataSource.isInitialized).toBe(true);
-    expect(AppDataSource.options.type).toBe("sqlite");
+    expect(dataSource.isInitialized).toBe(true);
+    expect(dataSource.options.type).toBe("sqlite");
   });
 
   it("should confirm WAL mode pragma is active on SQLite", async () => {
-    const result = (await AppDataSource.query("PRAGMA journal_mode;")) as Array<{
+    const result = (await dataSource.query("PRAGMA journal_mode;")) as Array<{
       journal_mode: string;
     }>;
 
@@ -36,7 +51,7 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
   });
 
   it("should insert a new ResumeEntity in in_progress state with required fields", async () => {
-    const repository = AppDataSource.getRepository(ResumeEntity);
+    const repository = dataSource.getRepository(ResumeEntity);
 
     const newJob = repository.create({
       telegramId: "tg-user-12345",
@@ -62,7 +77,7 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
   });
 
   it("should transition entity status from in_progress to processed, then sent", async () => {
-    const repository = AppDataSource.getRepository(ResumeEntity);
+    const repository = dataSource.getRepository(ResumeEntity);
 
     const job = await repository.save(
       repository.create({
@@ -96,7 +111,7 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
   });
 
   it("should transition entity status to failed and record errorMessage", async () => {
-    const repository = AppDataSource.getRepository(ResumeEntity);
+    const repository = dataSource.getRepository(ResumeEntity);
 
     const job = await repository.save(
       repository.create({
@@ -115,7 +130,7 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
   });
 
   it("should query pending jobs ordered by create_at ASC", async () => {
-    const repository = AppDataSource.getRepository(ResumeEntity);
+    const repository = dataSource.getRepository(ResumeEntity);
 
     // Insert 3 jobs with sequential timestamps
     const job1 = repository.create({
@@ -152,7 +167,7 @@ describe("Database Configuration & ResumeEntity Lifecycle (SQLite)", () => {
 
   it("should claim next pending job with properly mapped camelCase videoUrl and telegramId", async () => {
     const { ResumeDatabaseService } = await import("#services/database/resumeDatabaseService.js");
-    const service = new ResumeDatabaseService(AppDataSource);
+    const service = new ResumeDatabaseService(dataSource);
 
     await service.createAndSave({
       telegramId: "tg-claim-test-123",

@@ -1,33 +1,36 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import AppDataSource, { initializeDatabase } from "../database/appDataSource.js";
-import { createAiClients } from "../services/ai/aiClients.js";
-import { ResumeDatabaseService } from "../services/database/resumeDatabaseService.js";
-import * as downloader from "../services/media/downloader.js";
-import { type JobProcessorServices, processJob, WorkerDispatcher } from "../services/pipeline/workerDispatcher.js";
-import type { IResumeDatabaseService } from "../types/database.js";
-import { ResumeStatus } from "../types/resume.js";
+import { createSqliteDataSource } from "../../../database/appDataSource.js";
+import { createAiClients } from "../../../services/ai/aiClients.js";
+import { ResumeDatabaseService } from "../../../services/database/resumeDatabaseService.js";
+import * as downloader from "../../../services/media/downloader.js";
+import { type JobProcessorServices, processJob, WorkerDispatcher } from "../../../services/pipeline/workerDispatcher.js";
+import type { IResumeDatabaseService } from "../../../types/database.js";
+import { ResumeStatus } from "../../../types/resume.js";
 
 describe("Background Worker & Pool Dispatcher Concurrency", () => {
   let tempBaseDir: string;
+  let dataSource: DataSource;
   let databaseService: ResumeDatabaseService;
 
   beforeAll(async () => {
     tempBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), "worker-test-"));
-    await initializeDatabase();
-    await AppDataSource.synchronize();
-    databaseService = new ResumeDatabaseService(AppDataSource);
+    dataSource = createSqliteDataSource(path.join(tempBaseDir, "worker.sqlite"));
+    await dataSource.initialize();
+    await dataSource.synchronize();
+    databaseService = new ResumeDatabaseService(dataSource);
   });
 
   afterAll(async () => {
+    if (dataSource?.isInitialized) {
+      await dataSource.destroy();
+    }
     if (tempBaseDir && fs.existsSync(tempBaseDir)) {
       fs.rmSync(tempBaseDir, { recursive: true, force: true });
-    }
-    if (AppDataSource.isInitialized) {
-      await AppDataSource.destroy();
     }
   });
 
@@ -364,13 +367,13 @@ describe("Background Worker & Pool Dispatcher Concurrency", () => {
 describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
   it("should process queued link end-to-end, index chunks/vec, sync GitHub/Mega, and clean up temp dir", async () => {
     const crypto = await import("node:crypto");
-    const { createSqliteDataSource } = await import("../database/appDataSource.js");
-    const { AnalyzedLinkEntity } = await import("../database/entities/AnalyzedLinkEntity.js");
-    const { NoteChunkEntity } = await import("../database/entities/NoteChunkEntity.js");
-    const { OAuthConnectionEntity } = await import("../database/entities/OAuthConnectionEntity.js");
-    const { UserEntity } = await import("../database/entities/UserEntity.js");
-    const { encryptSecret } = await import("../utils/crypto.js");
-    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/pipeline/linkPipelineWorker.js");
+    const { createSqliteDataSource } = await import("../../../database/appDataSource.js");
+    const { AnalyzedLinkEntity } = await import("../../../database/entities/AnalyzedLinkEntity.js");
+    const { NoteChunkEntity } = await import("../../../database/entities/NoteChunkEntity.js");
+    const { OAuthConnectionEntity } = await import("../../../database/entities/OAuthConnectionEntity.js");
+    const { UserEntity } = await import("../../../database/entities/UserEntity.js");
+    const { encryptSecret } = await import("../../../utils/crypto.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../../../services/pipeline/linkPipelineWorker.js");
 
     const encryptionKey = crypto.randomBytes(32).toString("hex");
     const dataSource = createSqliteDataSource(":memory:");
@@ -476,12 +479,12 @@ describe("LinkPipelineWorker & Analysis Completed Webhook", () => {
 
   it("should mark job failed, clean up temp dir on error, and retry webhook with backoff", async () => {
     const crypto = await import("node:crypto");
-    const { createSqliteDataSource } = await import("../database/appDataSource.js");
-    const { AnalyzedLinkEntity } = await import("../database/entities/AnalyzedLinkEntity.js");
-    const { OAuthConnectionEntity } = await import("../database/entities/OAuthConnectionEntity.js");
-    const { UserEntity } = await import("../database/entities/UserEntity.js");
-    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../services/pipeline/linkPipelineWorker.js");
-    const { sendAnalysisCompletedWebhook } = await import("../services/notifications/webhookService.js");
+    const { createSqliteDataSource } = await import("../../../database/appDataSource.js");
+    const { AnalyzedLinkEntity } = await import("../../../database/entities/AnalyzedLinkEntity.js");
+    const { OAuthConnectionEntity } = await import("../../../database/entities/OAuthConnectionEntity.js");
+    const { UserEntity } = await import("../../../database/entities/UserEntity.js");
+    const { claimNextQueuedLink, processAnalyzedLinkJob } = await import("../../../services/pipeline/linkPipelineWorker.js");
+    const { sendAnalysisCompletedWebhook } = await import("../../../services/notifications/webhookService.js");
 
     const encryptionKey = crypto.randomBytes(32).toString("hex");
     const dataSource = createSqliteDataSource(":memory:");

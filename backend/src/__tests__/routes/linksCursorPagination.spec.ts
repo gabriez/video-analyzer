@@ -5,11 +5,11 @@ import express from "express";
 import type { DataSource } from "typeorm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createSqliteDataSource } from "../database/appDataSource.js";
-import { AnalyzedLinkEntity } from "../database/entities/AnalyzedLinkEntity.js";
-import { UserEntity } from "../database/entities/UserEntity.js";
-import { signUserToken } from "../middleware/auth.js";
-import { createLinksRouter } from "../routes/linksRoutes.js";
+import { createSqliteDataSource } from "../../database/appDataSource.js";
+import { AnalyzedLinkEntity } from "../../database/entities/AnalyzedLinkEntity.js";
+import { UserEntity } from "../../database/entities/UserEntity.js";
+import { signUserToken } from "../../middleware/auth.js";
+import { createLinksRouter } from "../../routes/linksRoutes.js";
 
 describe("GET /api/v1/links cursor pagination", () => {
   let dataSource: DataSource;

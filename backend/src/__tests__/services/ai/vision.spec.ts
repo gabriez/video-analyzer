@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { analyzeVideoContext, VisionAnalysisError } from "../services/ai/visionService.js";
+import { analyzeVideoContext, VisionAnalysisError } from "../../../services/ai/visionService.js";
 
 const mockCreate = vi.fn();
 

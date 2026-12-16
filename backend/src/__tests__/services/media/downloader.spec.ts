@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DownloadError, DownloadTimeoutError, downloadVideo } from "../services/media/downloader.js";
+import { DownloadError, DownloadTimeoutError, downloadVideo } from "../../../services/media/downloader.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -19,7 +19,7 @@ describe("Video Downloader Service (yt-dlp)", () => {
 
   beforeAll(async () => {
     tempBaseDir = fs.mkdtempSync(path.join(os.tmpdir(), "downloader-fixtures-"));
-    sampleVideoPath = path.resolve(__dirname, "fixtures/video_with_audio.mp4");
+    sampleVideoPath = path.resolve(__dirname, "../../fixtures/video_with_audio.mp4");
 
     // Start a deterministic mock HTTP server for video delivery and edge cases
     const localServer = http.createServer((req, res) => {

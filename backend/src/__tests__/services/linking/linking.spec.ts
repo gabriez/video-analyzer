@@ -4,13 +4,13 @@ import crypto from "node:crypto";
 import type { DataSource } from "typeorm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createSqliteDataSource } from "../database/appDataSource.js";
-import { OAuthConnectionEntity } from "../database/entities/OAuthConnectionEntity.js";
-import { UserEntity } from "../database/entities/UserEntity.js";
-import { buildGitHubAuthUrl, type GitHubOAuthConfig, handleGitHubCallback, setGitHubTargetRepo } from "../services/linking/githubOAuth.js";
-import { linkMegaAccount } from "../services/linking/megaLink.js";
-import { generateTelegramLinkToken, verifyAndConsumeToken } from "../services/linking/telegramLink.js";
-import { decryptSecret } from "../utils/crypto.js";
+import { createSqliteDataSource } from "../../../database/appDataSource.js";
+import { OAuthConnectionEntity } from "../../../database/entities/OAuthConnectionEntity.js";
+import { UserEntity } from "../../../database/entities/UserEntity.js";
+import { buildGitHubAuthUrl, type GitHubOAuthConfig, handleGitHubCallback, setGitHubTargetRepo } from "../../../services/linking/githubOAuth.js";
+import { linkMegaAccount } from "../../../services/linking/megaLink.js";
+import { generateTelegramLinkToken, verifyAndConsumeToken } from "../../../services/linking/telegramLink.js";
+import { decryptSecret } from "../../../utils/crypto.js";
 
 describe("Account Linking & OAuth Flows", () => {
   const encryptionKey = crypto.randomBytes(32).toString("hex");

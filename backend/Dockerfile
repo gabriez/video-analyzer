@@ -15,8 +15,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN pnpm install --frozen-lockfile
 
-FROM dependencies AS build
-COPY . .
 RUN pnpm run build
 
 FROM base AS runner
@@ -34,6 +32,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Instalar yt-dlp para descarga de videos
 RUN pip3 install --no-cache-dir --break-system-packages "yt-dlp[default,curl-cffi]"
+
+RUN pip3 install -U gallery-dl
 
 # Herramientas de build para rebuild nativo de SQLite si es requerido en prod
 COPY package.json pnpm-lock.yaml ./

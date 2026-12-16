@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canonicalizeMediaUrl } from "../utils/urlCanonicalizer.js";
+import { canonicalizeMediaUrl } from "../../utils/urlCanonicalizer.js";
 
 describe("URL Canonicalizer", () => {
   it("should canonicalize YouTube watch, short youtu.be, and Shorts URLs", () => {

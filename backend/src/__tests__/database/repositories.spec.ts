@@ -3,18 +3,18 @@ import "reflect-metadata";
 import { DataSource } from "typeorm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { AnalyzedLinkEntity } from "../database/entities/AnalyzedLinkEntity.js";
-import { NoteChunkEntity } from "../database/entities/NoteChunkEntity.js";
-import { OAuthConnectionEntity } from "../database/entities/OAuthConnectionEntity.js";
-import { TelegramLinkTokenEntity } from "../database/entities/TelegramLinkTokenEntity.js";
-import { UserEntity } from "../database/entities/UserEntity.js";
+import { AnalyzedLinkEntity } from "../../database/entities/AnalyzedLinkEntity.js";
+import { NoteChunkEntity } from "../../database/entities/NoteChunkEntity.js";
+import { OAuthConnectionEntity } from "../../database/entities/OAuthConnectionEntity.js";
+import { TelegramLinkTokenEntity } from "../../database/entities/TelegramLinkTokenEntity.js";
+import { UserEntity } from "../../database/entities/UserEntity.js";
 import {
   AnalyzedLinkRepository,
   NoteChunkRepository,
   OAuthConnectionRepository,
   TelegramLinkTokenRepository,
   UserRepository,
-} from "../database/repositories/index.js";
+} from "../../database/repositories/index.js";
 
 describe("TypeORM Repositories", () => {
   let dataSource: DataSource;

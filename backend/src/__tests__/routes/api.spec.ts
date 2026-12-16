@@ -1,25 +1,28 @@
 import type { Server } from "node:http";
+import type { DataSource } from "typeorm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createApp } from "../app.js";
-import AppDataSource, { initializeDatabase } from "../database/appDataSource.js";
-import { ResumeDatabaseService } from "../services/database/resumeDatabaseService.js";
-import { ResumeStatus } from "../types/resume.js";
+import { createApp } from "../../app.js";
+import { createSqliteDataSource } from "../../database/appDataSource.js";
+import { ResumeDatabaseService } from "../../services/database/resumeDatabaseService.js";
+import { ResumeStatus } from "../../types/resume.js";
 
 describe("HTTP API Endpoints - POST /api/v1/analyze", () => {
   const TEST_BEARER_TOKEN = "api-secret-token-lan-999";
-  let server: Server;
+  let server: Server | undefined;
   let baseUrl: string;
+  let dataSource: DataSource;
   let databaseService: ResumeDatabaseService;
 
   beforeAll(async () => {
     process.env.API_BEARER_TOKEN = TEST_BEARER_TOKEN;
     process.env.OPENROUTER_API_KEY = "test-openrouter-key";
 
-    await initializeDatabase();
-    await AppDataSource.synchronize();
+    dataSource = createSqliteDataSource(":memory:");
+    await dataSource.initialize();
+    await dataSource.synchronize();
 
-    databaseService = new ResumeDatabaseService(AppDataSource);
+    databaseService = new ResumeDatabaseService(dataSource);
     const app = createApp({
       bearerToken: TEST_BEARER_TOKEN,
       databaseService,
@@ -27,7 +30,7 @@ describe("HTTP API Endpoints - POST /api/v1/analyze", () => {
 
     await new Promise<void>((resolve) => {
       server = app.listen(0, "127.0.0.1", () => {
-        const address = server.address();
+        const address = server?.address();
         if (address && typeof address === "object") {
           baseUrl = `http://127.0.0.1:${address.port}`;
         }
@@ -37,11 +40,13 @@ describe("HTTP API Endpoints - POST /api/v1/analyze", () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-    });
-    if (AppDataSource.isInitialized) {
-      await AppDataSource.destroy();
+    if (server) {
+      await new Promise<void>((resolve) => {
+        server?.close(() => resolve());
+      });
+    }
+    if (dataSource?.isInitialized) {
+      await dataSource.destroy();
     }
   });
 
@@ -212,8 +217,8 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const { vi } = await import("vitest");
-    const { createSqliteDataSource } = await import("../database/appDataSource.js");
-    const { createReadWriteDb, runSqliteMigrations } = await import("../database/sqlite.js");
+    const { createSqliteDataSource } = await import("../../database/appDataSource.js");
+    const { createReadWriteDb, runSqliteMigrations } = await import("../../database/sqlite.js");
 
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "va-api-sqlite-"));
     dbPath = path.join(tmpDir, "app.db");
@@ -264,7 +269,7 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
   });
 
   it("should register/login user, verify Telegram OTP, ingest/retry links, query notes, and list dashboard links", async () => {
-    const { generateTelegramLinkToken } = await import("../services/linking/telegramLink.js");
+    const { generateTelegramLinkToken } = await import("../../services/linking/telegramLink.js");
 
     // 1. Register user
     const regRes = await fetch(`${baseUrl}/api/v1/auth/register`, {

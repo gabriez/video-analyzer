@@ -4,9 +4,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 
-import { EMBEDDING_DIMENSIONS, embedChunks, embedText, toFloat32Vector } from "../services/ai/embeddingService.js";
-import { extractMediaInsights, type OpenRouterChatClientLike } from "../services/ai/geminiService.js";
-import { buildObsidianNote } from "../services/pipeline/noteBuilder.js";
+import { EMBEDDING_DIMENSIONS, embedChunks, embedText, toFloat32Vector } from "../../../services/ai/embeddingService.js";
+import { extractMediaInsights, type OpenRouterChatClientLike } from "../../../services/ai/geminiService.js";
+import { buildObsidianNote } from "../../../services/pipeline/noteBuilder.js";
 
 describe("OpenRouter Multimodal Extraction, Note Builder & Embeddings", () => {
   const sampleExtraction = {

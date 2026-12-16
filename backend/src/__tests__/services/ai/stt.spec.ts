@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TranscriptionError, transcribeAudio } from "../services/ai/sttService.js";
+import { TranscriptionError, transcribeAudio } from "../../../services/ai/sttService.js";
 
 const mockCreate = vi.fn();
 

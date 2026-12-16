@@ -3,8 +3,8 @@ import { Writable } from "node:stream";
 import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 
-import { createLogger } from "../logger.js";
-import { createRequestLoggerMiddleware, type RequestWithLogger } from "../middleware/requestLogger.js";
+import { createLogger } from "../../logger.js";
+import { createRequestLoggerMiddleware, type RequestWithLogger } from "../../middleware/requestLogger.js";
 
 function createMemoryStream() {
   const lines: string[] = [];
