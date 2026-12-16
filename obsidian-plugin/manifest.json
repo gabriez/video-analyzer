@@ -1,0 +1,9 @@
+{
+  "id": "video-analyzer-sync",
+  "name": "Video Analyzer Sync",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Sync analyzed video notes from your Video Analyzer backend into your Obsidian Vault.",
+  "author": "Gabriel Torres",
+  "isDesktopOnly": false
+}
