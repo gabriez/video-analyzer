@@ -5,6 +5,8 @@ services:
       dockerfile: backend/Dockerfile
     container_name: video-analyzer-api
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "${APP_PORT:-3001}:3000"
     environment:
