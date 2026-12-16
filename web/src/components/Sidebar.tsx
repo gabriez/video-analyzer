@@ -26,7 +26,7 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
       <div className="sidebar-top">
         <div className="brand">
           <span className="brand-orb" />
-          {(!collapsed || isMobile) && <span>Video Analyzer</span>}
+          {(!collapsed || isMobile) && <span>Dorothy</span>}
         </div>
         {isMobile ? (
           <button type="button" className="icon-btn" onClick={onCloseMobile} aria-label="Cerrar menú">

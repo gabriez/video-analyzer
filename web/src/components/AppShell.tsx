@@ -72,7 +72,7 @@ export function AppShell({ children, onIngested }: AppShellProps) {
           </button>
           <div className="brand">
             <span className="brand-orb" />
-            <span>Video Analyzer</span>
+            <span>Dorothy</span>
           </div>
         </header>
 

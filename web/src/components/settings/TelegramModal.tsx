@@ -43,7 +43,9 @@ export function TelegramModal({ open, onClose }: TelegramModalProps) {
         </button>
       </div>
 
-      <p className="subtitle">Genera un enlace temporal de 10 minutos para vincular tu chat y recibir avisos cuando tus análisis terminen.</p>
+      <p className="subtitle">
+        Genera un enlace temporal de 10 minutos para vincular tu chat con Dorothy y recibir avisos cuando tus análisis terminen.
+      </p>
 
       {error && <div className="error-banner">{error}</div>}
 

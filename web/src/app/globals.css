@@ -358,8 +358,14 @@ h1 {
   letter-spacing: -0.03em;
 }
 
+.title-settings {
+    font-weight: 600;
+    color: var(--ink-muted);
+
+}
+
 .subtitle {
-  color: var(--ink-muted);
+  color: var(--ink);
   font-size: 0.92rem;
 }
 

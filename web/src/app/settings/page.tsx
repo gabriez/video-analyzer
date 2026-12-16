@@ -62,7 +62,7 @@ export default function SettingsPage() {
           <div className="card-head">
             <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
               <GitHubLogo />
-              <strong>GitHub</strong>
+              <span className="subtitle">GitHub</span>
             </span>
             <span className={`badge ${status.github.connected ? "badge-ok" : "badge-neutral"}`}>
               {status.github.connected ? "Conectado" : "Sin vincular"}
@@ -76,7 +76,7 @@ export default function SettingsPage() {
           <div className="card-head">
             <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
               <MegaLogo />
-              <strong>Mega Sync</strong>
+              <span className="subtitle">Mega Sync</span>
             </span>
             <span className={`badge ${status.mega.connected ? "badge-ok" : "badge-neutral"}`}>
               {status.mega.connected ? "Conectado" : "Sin vincular"}
@@ -92,15 +92,16 @@ export default function SettingsPage() {
           <div className="card-head">
             <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
               <TelegramLogo />
-              <strong>Telegram</strong>
+              Telegram
+              <span className="subtitle">Telegram</span>
             </span>
             <span className={`badge ${status.telegram.connected ? "badge-ok" : "badge-warn"}`}>
               {!status.telegram.connected && <span className="pulse-dot" />}
               {status.telegram.connected ? "Conectado" : "Notificaciones"}
             </span>
           </div>
-          <p className="subtitle">Recibe resúmenes y consulta tu bóveda desde el bot.</p>
-          <span style={{ color: "var(--accent)", fontWeight: 500, marginTop: "auto" }}>Configurar bot →</span>
+          <p className="subtitle">Recibe resúmenes y consulta tu bóveda con Dorothy.</p>
+          <span style={{ color: "var(--accent)", fontWeight: 500, marginTop: "auto" }}>Configurar Dorothy →</span>
         </button>
       </div>
 

@@ -73,7 +73,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
         <div className="auth-header">
           <span className="auth-pill">
             <span className="pulse-dot" />
-            Asistente para Obsidian
+            Dorothy · Asistente para Obsidian
           </span>
           <h1>{isRegister ? "Crea tu bóveda" : "Bienvenido de vuelta"}</h1>
           <p className="subtitle">Convierte videos y carruseles en notas claras, listas para revisar en tu bóveda.</p>

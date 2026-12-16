@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Video Analyzer — Asistente Obsidian",
+  title: "Dorothy — Asistente Obsidian",
   description: "Convierte videos y carruseles en notas estructuradas para Obsidian.",
 };
 

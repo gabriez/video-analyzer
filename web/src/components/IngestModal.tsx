@@ -96,7 +96,7 @@ export function IngestModal({ open, onClose, onIngested }: IngestModalProps) {
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Enviando..." : "Enviar al asistente"}
+              {isSubmitting ? "Enviando..." : "Enviar a Dorothy"}
             </button>
           )}
         </form.Subscribe>
