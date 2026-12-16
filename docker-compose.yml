@@ -66,8 +66,12 @@ services:
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-3002}:3000"
+    env_file:
+      - .env
     environment:
-      - API_INTERNAL_URL=http://api:3000
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://api:3000}
+      - API_INTERNAL_URL=${API_INTERNAL_URL:-http://api:3000}
+
     depends_on:
       - api
     networks:
