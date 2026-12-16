@@ -18,6 +18,7 @@ RUN pnpm install --frozen-lockfile
 FROM dependencies AS build
 COPY . .
 ENV NODE_ENV=production
+RUN ls -al
 RUN pnpm run build
 
 FROM base AS runner
