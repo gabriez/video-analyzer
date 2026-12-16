@@ -62,9 +62,19 @@ export class BackendClient {
     return response.json as LoginResponse;
   }
 
-  async listCompletedLinks(backendUrl: string, jwtToken: string, page = 1, limit = 50): Promise<PaginatedLinksResponse> {
+  async listCompletedLinks(backendUrl: string, jwtToken: string, page = 1, limit = 50, cursor?: string | null): Promise<PaginatedLinksResponse> {
     const base = normalizeBaseUrl(backendUrl);
-    const url = `${base}/api/v1/links?status=completed&page=${page}&limit=${limit}`;
+    const params = new URLSearchParams({
+      status: "completed",
+      limit: String(limit),
+    });
+    if (cursor) {
+      params.set("cursor", cursor);
+    } else {
+      params.set("page", String(page));
+    }
+
+    const url = `${base}/api/v1/links?${params.toString()}`;
     const response = await this.requestFn({
       url,
       method: "GET",

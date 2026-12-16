@@ -58,6 +58,8 @@ export interface PaginatedLinksResponse {
     page: number;
     limit: number;
     total: number;
+    has_more?: boolean;
+    next_cursor?: string | null;
   };
 }
 

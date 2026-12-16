@@ -105,4 +105,90 @@ describe("syncNotesToVault", () => {
     expect(second).toEqual({ created: 0, updated: 0, skipped: 1, totalProcessed: 1 });
     expect(saveSettings).toHaveBeenCalledTimes(1);
   });
+
+  it("follows next_cursor across multiple pages", async () => {
+    const requestFn = vi.fn(async (req: { url: string }) => {
+      if (req.url.includes("/api/v1/links?") && !req.url.includes("cursor=")) {
+        return {
+          status: 200,
+          json: {
+            items: [
+              {
+                id: "id-1",
+                platform: "youtube",
+                canonical_url: "https://youtube.com/watch?v=1",
+                creator: null,
+                title: "First",
+                category: "Tech",
+                tags_json: "[]",
+                summary_tldr: null,
+                status: "completed",
+                error_message: null,
+                created_at: "2026-12-15T10:00:00Z",
+                updated_at: "2026-12-15T10:00:00Z",
+              },
+            ],
+            pagination: { page: 1, limit: 50, total: 2, has_more: true, next_cursor: "cursor-page-2" },
+          },
+        };
+      }
+
+      if (req.url.includes("cursor=cursor-page-2")) {
+        return {
+          status: 200,
+          json: {
+            items: [
+              {
+                id: "id-2",
+                platform: "tiktok",
+                canonical_url: "https://tiktok.com/@a/video/2",
+                creator: null,
+                title: "Second",
+                category: "AI",
+                tags_json: "[]",
+                summary_tldr: null,
+                status: "completed",
+                error_message: null,
+                created_at: "2026-12-14T10:00:00Z",
+                updated_at: "2026-12-14T10:00:00Z",
+              },
+            ],
+            pagination: { page: 1, limit: 50, total: 2, has_more: false, next_cursor: null },
+          },
+        };
+      }
+
+      const id = req.url.endsWith("id-1") ? "id-1" : "id-2";
+      return {
+        status: 200,
+        json: {
+          link: {
+            id,
+            platform: id === "id-1" ? "youtube" : "tiktok",
+            canonical_url: `https://example.com/${id}`,
+            creator: null,
+            title: id === "id-1" ? "First" : "Second",
+            category: id === "id-1" ? "Tech" : "AI",
+            tags_json: "[]",
+            summary_tldr: null,
+            status: "completed",
+            error_message: null,
+            created_at: "2026-12-15T10:00:00Z",
+            updated_at: "2026-12-15T10:00:00Z",
+          },
+          chunks: [],
+          markdown_preview: "Body",
+        },
+      };
+    });
+
+    const client = new BackendClient(requestFn as never);
+    const vault = new InMemoryVault();
+    const settings: VideoAnalyzerSettings = { ...DEFAULT_SETTINGS, jwtToken: "jwt", syncedLinks: {} };
+
+    const res = await syncNotesToVault(client, vault, settings, async () => {});
+    expect(res).toEqual({ created: 2, updated: 0, skipped: 0, totalProcessed: 2 });
+    expect(vault.files.has("Video Analyzer/youtube/Tech/First.md")).toBe(true);
+    expect(vault.files.has("Video Analyzer/tiktok/AI/Second.md")).toBe(true);
+  });
 });

@@ -59,11 +59,12 @@ export async function syncNotesToVault(
   };
 
   let page = 1;
+  let cursor: string | null | undefined = null;
   const limit = 50;
   let hasMore = true;
 
   while (hasMore) {
-    const response = await client.listCompletedLinks(settings.backendUrl, settings.jwtToken, page, limit);
+    const response = await client.listCompletedLinks(settings.backendUrl, settings.jwtToken, page, limit, cursor);
 
     for (const item of response.items) {
       result.totalProcessed += 1;
@@ -95,9 +96,16 @@ export async function syncNotesToVault(
       };
     }
 
-    const totalFetched = page * limit;
-    hasMore = totalFetched < response.pagination.total && response.items.length > 0;
-    page += 1;
+    if (response.pagination.next_cursor) {
+      cursor = response.pagination.next_cursor;
+      hasMore = true;
+    } else if (typeof response.pagination.has_more === "boolean") {
+      hasMore = response.pagination.has_more;
+    } else {
+      const totalFetched = page * limit;
+      hasMore = totalFetched < response.pagination.total && response.items.length > 0;
+      page += 1;
+    }
   }
 
   if (result.created > 0 || result.updated > 0) {

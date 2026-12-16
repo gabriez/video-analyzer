@@ -1,22 +1,52 @@
-import type Database from "better-sqlite3";
 import type { Request, Response } from "express";
+import type { DataSource } from "typeorm";
 import { z } from "zod";
 
+import type { AnalyzedLinkStatus } from "../database/entities/AnalyzedLinkEntity.js";
+import { AnalyzedLinkRepository } from "../database/repositories/AnalyzedLinkRepository.js";
+import { NoteChunkRepository } from "../database/repositories/NoteChunkRepository.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
-import { ingestUserLink, retryFailedLink } from "../services/linkIngestService.js";
+import { ingestUserLink, retryFailedLink } from "../services/pipeline/linkIngestService.js";
 
 const ingestVideoSchema = z.object({
   url: z.string().url(),
   user_query: z.string().optional(),
 });
 
+interface LinksCursorPayload {
+  created_at: string;
+  id: string;
+}
+
+function encodeLinksCursor(payload: LinksCursorPayload): string {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+}
+
+function decodeLinksCursor(rawCursor: string): LinksCursorPayload | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(rawCursor, "base64url").toString("utf8")) as Partial<LinksCursorPayload>;
+    if (typeof parsed.created_at === "string" && typeof parsed.id === "string" && parsed.id.length > 0) {
+      return { created_at: parsed.created_at, id: parsed.id };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Handles authenticated user video link ingestion, listing, and detail retrieval.
  */
 export class LinksController {
-  constructor(private readonly db: Database.Database) {}
+  private readonly linkRepo: AnalyzedLinkRepository;
+  private readonly chunkRepo: NoteChunkRepository;
 
-  ingestVideo = (req: Request, res: Response): void => {
+  constructor(private readonly dataSource: DataSource) {
+    this.linkRepo = new AnalyzedLinkRepository(dataSource);
+    this.chunkRepo = new NoteChunkRepository(dataSource);
+  }
+
+  ingestVideo = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
@@ -29,11 +59,11 @@ export class LinksController {
       return;
     }
 
-    const result = ingestUserLink(this.db, userId, parsed.data.url, parsed.data.user_query);
+    const result = await ingestUserLink(this.dataSource, userId, parsed.data.url, parsed.data.user_query);
     res.status(result.httpStatus).json(result.body);
   };
 
-  retry = (req: Request, res: Response): void => {
+  retry = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
@@ -41,92 +71,114 @@ export class LinksController {
     }
 
     const linkId = typeof req.params.id === "string" ? req.params.id : "";
-    const result = retryFailedLink(this.db, userId, linkId);
+    const result = await retryFailedLink(this.dataSource, userId, linkId);
     res.status(result.httpStatus).json(result.body);
   };
 
-  list = (req: Request, res: Response): void => {
+  list = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
 
+    const rawCursor = typeof req.query.cursor === "string" && req.query.cursor.trim() ? req.query.cursor.trim() : null;
+    const cursor = rawCursor ? decodeLinksCursor(rawCursor) : null;
+    if (rawCursor && !cursor) {
+      res.status(400).json({ error: "Invalid cursor" });
+      return;
+    }
+
     const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? "20"), 10) || 20));
-    const offset = (page - 1) * limit;
 
-    const conditions: string[] = ["user_id = ?"];
-    const params: unknown[] = [userId];
+    const result = await this.linkRepo.listByUser(userId, {
+      page,
+      limit,
+      cursor: cursor ? { createdAt: cursor.created_at, id: cursor.id } : null,
+      platform: typeof req.query.platform === "string" ? req.query.platform : undefined,
+      category: typeof req.query.category === "string" ? req.query.category : undefined,
+      status: typeof req.query.status === "string" && req.query.status.trim() ? (req.query.status.trim() as AnalyzedLinkStatus) : undefined,
+      tag: typeof req.query.tag === "string" ? req.query.tag : undefined,
+      search: typeof req.query.search === "string" ? req.query.search : undefined,
+    });
 
-    if (typeof req.query.platform === "string" && req.query.platform.trim()) {
-      conditions.push("platform = ?");
-      params.push(req.query.platform.trim());
-    }
-    if (typeof req.query.category === "string" && req.query.category.trim()) {
-      conditions.push("category = ?");
-      params.push(req.query.category.trim());
-    }
-    if (typeof req.query.status === "string" && req.query.status.trim()) {
-      conditions.push("status = ?");
-      params.push(req.query.status.trim());
-    }
-    if (typeof req.query.tag === "string" && req.query.tag.trim()) {
-      conditions.push("tags_json LIKE ?");
-      params.push(`%${JSON.stringify(req.query.tag.trim())}%`);
-    }
-    if (typeof req.query.search === "string" && req.query.search.trim()) {
-      conditions.push("(title LIKE ? OR summary_tldr LIKE ? OR canonical_url LIKE ?)");
-      const q = `%${req.query.search.trim()}%`;
-      params.push(q, q, q);
-    }
+    const items = result.items.map((link) => ({
+      id: link.id,
+      platform: link.platform,
+      canonical_url: link.canonicalUrl,
+      creator: link.creator,
+      title: link.title,
+      category: link.category,
+      tags_json: link.tagsJson,
+      summary_tldr: link.summaryTldr,
+      github_path: link.githubPath,
+      github_commit_sha: link.githubCommitSha,
+      mega_file_id: link.megaFileId,
+      status: link.status,
+      error_message: link.errorMessage,
+      created_at: link.createdAt,
+      updated_at: link.updatedAt,
+    }));
 
-    const whereClause = conditions.join(" AND ");
-    const totalRow = this.db.prepare(`SELECT COUNT(*) AS total FROM analyzed_links WHERE ${whereClause}`).get(...params) as { total: number };
-    const items = this.db
-      .prepare(
-        `SELECT id, platform, canonical_url, creator, title, category, tags_json, summary_tldr, github_path, github_commit_sha, mega_file_id, status, error_message, created_at, updated_at
-         FROM analyzed_links
-         WHERE ${whereClause}
-         ORDER BY created_at DESC, rowid DESC
-         LIMIT ? OFFSET ?`,
-      )
-      .all(...params, limit, offset);
+    const nextCursor = result.nextCursor ? encodeLinksCursor({ created_at: result.nextCursor.createdAt, id: result.nextCursor.id }) : null;
 
     res.status(200).json({
       items,
       pagination: {
         page,
         limit,
-        total: totalRow.total,
+        total: result.total,
+        has_more: result.hasMore,
+        next_cursor: nextCursor,
       },
     });
   };
 
-  getById = (req: Request, res: Response): void => {
+  getById = async (req: Request, res: Response): Promise<void> => {
     const userId = (req as AuthenticatedRequest).userId;
     if (!userId) {
       res.status(401).json({ error: "Unauthorized" });
       return;
     }
 
-    const link = this.db.prepare("SELECT * FROM analyzed_links WHERE id = ? AND user_id = ?").get(req.params.id, userId) as
-      | Record<string, unknown>
-      | undefined;
+    const linkId = typeof req.params.id === "string" ? req.params.id : "";
+    const link = await this.linkRepo.findByIdForUser(linkId, userId);
 
     if (!link) {
       res.status(404).json({ error: "Link not found" });
       return;
     }
 
-    const chunks = this.db
-      .prepare("SELECT id, section_title, chunk_text FROM note_chunks WHERE link_id = ? AND user_id = ? ORDER BY id ASC")
-      .all(req.params.id, userId) as Array<{ id: number; section_title: string; chunk_text: string }>;
+    const chunkEntities = await this.chunkRepo.findByLinkIdForUser(linkId, userId);
+    const chunks = chunkEntities.map((c) => ({
+      id: c.id,
+      section_title: c.sectionTitle,
+      chunk_text: c.chunkText,
+    }));
 
     const markdownPreview = chunks.map((c) => `## ${c.section_title}\n\n${c.chunk_text}`).join("\n\n");
 
     res.status(200).json({
-      link,
+      link: {
+        id: link.id,
+        user_id: link.userId,
+        platform: link.platform,
+        canonical_url: link.canonicalUrl,
+        user_query: link.userQuery,
+        creator: link.creator,
+        title: link.title,
+        category: link.category,
+        tags_json: link.tagsJson,
+        summary_tldr: link.summaryTldr,
+        github_path: link.githubPath,
+        github_commit_sha: link.githubCommitSha,
+        mega_file_id: link.megaFileId,
+        status: link.status,
+        error_message: link.errorMessage,
+        created_at: link.createdAt,
+        updated_at: link.updatedAt,
+      },
       chunks,
       markdown_preview: markdownPreview,
     });
