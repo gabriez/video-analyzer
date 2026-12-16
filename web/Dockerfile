@@ -11,6 +11,7 @@ RUN pnpm --filter @video-analyzer/web install --frozen-lockfile
 
 FROM base AS builder
 WORKDIR /app
+COPY --from=deps /app/pnpm-workspace.yaml /app/package.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/web/node_modules ./web/node_modules
 COPY web ./web
