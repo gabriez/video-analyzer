@@ -1,7 +1,7 @@
 import { httpClient } from "@/lib/api/client";
 import { handleApiError } from "@/lib/httpClient";
 import { API_ROUTES } from "@/shared/constants";
-import type { AnalyzedLinkDetail, AnalyzedLinkSummary, ListLinksQueryParams } from "@/types/api";
+import type { AnalyzedLinkDetail, AnalyzedLinkSummary, ListLinksQueryParams, QueryNotesResponse } from "@/types/api";
 import type { IngestVideoDto, IngestVideoResult } from "@/types/connections";
 import type { ApiPaginatedResponse, ApiResponse, HttpClientInterface } from "@/types/http";
 
@@ -109,6 +109,26 @@ export class LinksApiCalls {
       });
       result.status = true;
       result.data = data as IngestVideoResult;
+      return result;
+    } catch (error) {
+      return handleApiError(error, result);
+    }
+  }
+
+  async queryNotes(question: string): Promise<ApiResponse<QueryNotesResponse>> {
+    const result: ApiResponse<QueryNotesResponse> = {
+      status: false,
+      data: null,
+      message: "",
+    };
+
+    try {
+      const { data } = await this.client.post({
+        url: API_ROUTES.links.query,
+        body: { question },
+      });
+      result.status = true;
+      result.data = data as QueryNotesResponse;
       return result;
     } catch (error) {
       return handleApiError(error, result);

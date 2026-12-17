@@ -389,6 +389,37 @@ describe("Internal n8n API, Auth & Portal Dashboard Endpoints", () => {
     });
     expect(queryRes.status).toBe(200);
 
+    // 9b. User-authenticated RAG query endpoint (POST /api/v1/links/query)
+    const userQueryUnauth = await fetch(`${baseUrl}/api/v1/links/query`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "What did I save?" }),
+    });
+    expect(userQueryUnauth.status).toBe(401);
+
+    const userQueryBad = await fetch(`${baseUrl}/api/v1/links/query`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${regData.token}`,
+      },
+      body: JSON.stringify({ question: "   " }),
+    });
+    expect(userQueryBad.status).toBe(400);
+
+    const userQueryOk = await fetch(`${baseUrl}/api/v1/links/query`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${regData.token}`,
+      },
+      body: JSON.stringify({ question: "What did I save?" }),
+    });
+    expect(userQueryOk.status).toBe(200);
+    const userQueryJson = (await userQueryOk.json()) as { answer: string; sources: unknown[] };
+    expect(typeof userQueryJson.answer).toBe("string");
+    expect(Array.isArray(userQueryJson.sources)).toBe(true);
+
     // 10. Retry failed link endpoint (POST /api/v1/links/:id/retry)
     const retryUnauth = await fetch(`${baseUrl}/api/v1/links/${ingestJson.link_id}/retry`, { method: "POST" });
     expect(retryUnauth.status).toBe(401);

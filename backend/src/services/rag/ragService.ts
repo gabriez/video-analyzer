@@ -50,41 +50,26 @@ export function sanitizeFts5Query(rawQuery: string): string {
     .join(" OR ");
 }
 
-/**
- * Executes Hybrid RAG (sqlite-vec cosine + FTS5 BM25 combined via RRF k=60)
- * on a driver-level `readonly: true` SQLite connection.
- */
-export async function queryUserNotesReadOnly(
-  dbPath: string,
+async function executeHybridRagQuery(
+  roDb: ReturnType<typeof createReadOnlyDb>,
   params: {
-    telegramChatId: string;
+    userId: string;
     question: string;
     openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
     model?: string;
     embeddingModel?: string;
   },
 ): Promise<RagQueryResult> {
-  const roDb = createReadOnlyDb(dbPath);
+  const { userId } = params;
+  const queryEmbedding = await embedText(params.question, params.openRouterClient, params.embeddingModel ?? DEFAULT_EMBEDDING_MODEL);
+  const ftsQuery = sanitizeFts5Query(params.question);
 
-  try {
-    const conn = roDb
-      .prepare("SELECT user_id FROM oauth_connections WHERE provider = 'telegram' AND external_id = ?")
-      .get(String(params.telegramChatId)) as { user_id: string } | undefined;
+  let topChunks: RagSourceChunk[];
 
-    if (!conn) {
-      throw new UnlinkedTelegramUserError(params.telegramChatId);
-    }
-
-    const userId = conn.user_id;
-    const queryEmbedding = await embedText(params.question, params.openRouterClient, params.embeddingModel ?? DEFAULT_EMBEDDING_MODEL);
-    const ftsQuery = sanitizeFts5Query(params.question);
-
-    let topChunks: RagSourceChunk[];
-
-    if (ftsQuery) {
-      topChunks = roDb
-        .prepare(
-          `WITH vec_matches AS (
+  if (ftsQuery) {
+    topChunks = roDb
+      .prepare(
+        `WITH vec_matches AS (
              SELECT chunk_id, ROW_NUMBER() OVER (ORDER BY distance ASC) AS rank
              FROM note_chunks_vec
              WHERE embedding MATCH ? AND k = 15 AND user_id = ?
@@ -121,12 +106,12 @@ export async function queryUserNotesReadOnly(
            JOIN analyzed_links al ON al.id = nc.link_id
            WHERE nc.user_id = ?
            ORDER BY r.rrf_score DESC`,
-        )
-        .all(queryEmbedding, userId, ftsQuery, userId, userId) as RagSourceChunk[];
-    } else {
-      topChunks = roDb
-        .prepare(
-          `SELECT
+      )
+      .all(queryEmbedding, userId, ftsQuery, userId, userId) as RagSourceChunk[];
+  } else {
+    topChunks = roDb
+      .prepare(
+        `SELECT
              nc.id AS chunk_id,
              nc.link_id,
              al.title,
@@ -139,37 +124,92 @@ export async function queryUserNotesReadOnly(
            JOIN analyzed_links al ON al.id = nc.link_id
            WHERE v.embedding MATCH ? AND v.k = 5 AND v.user_id = ? AND nc.user_id = ?
            ORDER BY v.distance ASC`,
-        )
-        .all(queryEmbedding, userId, userId) as RagSourceChunk[];
-    }
-
-    if (topChunks.length === 0) {
-      return {
-        answer: "No relevant notes were found in your saved library.",
-        sources: [],
-      };
-    }
-
-    const contextXml = topChunks
-      .map(
-        (c, idx) =>
-          `<note index="${idx + 1}" title="${c.title ?? "Untitled"}" section="${c.section_title}" url="${c.canonical_url}">\n${c.chunk_text}\n</note>`,
       )
-      .join("\n\n");
+      .all(queryEmbedding, userId, userId) as RagSourceChunk[];
+  }
 
-    const completion = await params.openRouterClient.chat.completions.create({
-      model: params.model ?? DEFAULT_MODEL,
-      messages: [
-        { role: "system", content: RAG_SYSTEM_INSTRUCTION },
-        {
-          role: "user",
-          content: `<context_notes>\n${contextXml}\n</context_notes>\n\nQuestion: ${params.question}`,
-        },
-      ],
+  if (topChunks.length === 0) {
+    return {
+      answer: "No relevant notes were found in your saved library.",
+      sources: [],
+    };
+  }
+
+  const contextXml = topChunks
+    .map(
+      (c, idx) =>
+        `<note index="${idx + 1}" title="${c.title ?? "Untitled"}" section="${c.section_title}" url="${c.canonical_url}">\n${c.chunk_text}\n</note>`,
+    )
+    .join("\n\n");
+
+  const completion = await params.openRouterClient.chat.completions.create({
+    model: params.model ?? DEFAULT_MODEL,
+    messages: [
+      { role: "system", content: RAG_SYSTEM_INSTRUCTION },
+      {
+        role: "user",
+        content: `<context_notes>\n${contextXml}\n</context_notes>\n\nQuestion: ${params.question}`,
+      },
+    ],
+  });
+
+  const answer = completion.choices[0]?.message?.content?.trim() || "No answer generated.";
+  return { answer, sources: topChunks };
+}
+
+/**
+ * Executes Hybrid RAG for an authenticated user ID on a `readonly: true` SQLite connection.
+ */
+export async function queryNotesByUserIdReadOnly(
+  dbPath: string,
+  params: {
+    userId: string;
+    question: string;
+    openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
+    model?: string;
+    embeddingModel?: string;
+  },
+): Promise<RagQueryResult> {
+  const roDb = createReadOnlyDb(dbPath);
+  try {
+    return await executeHybridRagQuery(roDb, params);
+  } finally {
+    roDb.close();
+  }
+}
+
+/**
+ * Executes Hybrid RAG (sqlite-vec cosine + FTS5 BM25 combined via RRF k=60)
+ * for a linked Telegram chat on a driver-level `readonly: true` SQLite connection.
+ */
+export async function queryUserNotesReadOnly(
+  dbPath: string,
+  params: {
+    telegramChatId: string;
+    question: string;
+    openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
+    model?: string;
+    embeddingModel?: string;
+  },
+): Promise<RagQueryResult> {
+  const roDb = createReadOnlyDb(dbPath);
+
+  try {
+    const conn = roDb
+      .prepare("SELECT user_id FROM oauth_connections WHERE provider = 'telegram' AND external_id = ?")
+      .get(String(params.telegramChatId)) as { user_id: string } | undefined;
+
+    if (!conn) {
+      throw new UnlinkedTelegramUserError(params.telegramChatId);
+    }
+
+    return await executeHybridRagQuery(roDb, {
+      userId: conn.user_id,
+      question: params.question,
+      openRouterClient: params.openRouterClient,
+      model: params.model,
+      embeddingModel: params.embeddingModel,
     });
-
-    const answer = completion.choices[0]?.message?.content?.trim() || "No answer generated.";
-    return { answer, sources: topChunks };
   } finally {
     roDb.close();
   }

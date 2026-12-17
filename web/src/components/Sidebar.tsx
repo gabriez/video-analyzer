@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, X } from "lucide-react";
+import { BookOpen, LogOut, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -62,6 +62,15 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
         <Link href={routes.home} onClick={onCloseMobile} className={`nav-item ${pathname === routes.home ? "active" : ""}`} title="Bóveda">
           <BookOpen size={16} />
           {(!collapsed || isMobile) && <span>Bóveda</span>}
+        </Link>
+        <Link
+          href={routes.chat}
+          onClick={onCloseMobile}
+          className={`nav-item ${pathname === routes.chat ? "active" : ""}`}
+          title="Consultar a Dorothy"
+        >
+          <MessageSquare size={16} />
+          {(!collapsed || isMobile) && <span>Consultar a Dorothy</span>}
         </Link>
       </div>
 

@@ -50,7 +50,15 @@ export function createApiRouter(options: ApiRouterOptions): Router {
         openRouterEmbeddingModel: options.openRouterEmbeddingModel,
       }),
     );
-    v1Router.use("/links", createLinksRouter(options.dataSource, options.jwtSecret));
+    v1Router.use(
+      "/links",
+      createLinksRouter(options.dataSource, options.jwtSecret, {
+        databasePath: options.databasePath,
+        openRouterClient: options.openRouterClient,
+        openRouterModel: options.openRouterModel,
+        openRouterEmbeddingModel: options.openRouterEmbeddingModel,
+      }),
+    );
 
     if (options.encryptionKey) {
       v1Router.use(

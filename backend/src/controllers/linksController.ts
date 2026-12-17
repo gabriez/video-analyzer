@@ -6,12 +6,26 @@ import type { AnalyzedLinkStatus } from "../database/entities/AnalyzedLinkEntity
 import { AnalyzedLinkRepository } from "../database/repositories/AnalyzedLinkRepository.js";
 import { NoteChunkRepository } from "../database/repositories/NoteChunkRepository.js";
 import type { AuthenticatedRequest } from "../middleware/auth.js";
+import type { OpenRouterEmbeddingClientLike } from "../services/ai/embeddingService.js";
+import type { OpenRouterChatClientLike } from "../services/ai/geminiService.js";
 import { ingestUserLink, retryFailedLink } from "../services/pipeline/linkIngestService.js";
+import { queryNotesByUserIdReadOnly } from "../services/rag/ragService.js";
 
 const ingestVideoSchema = z.object({
   url: z.string().url(),
   user_query: z.string().optional(),
 });
+
+const queryNotesSchema = z.object({
+  question: z.string().trim().min(1, "Question is required").max(1000, "Question is too long"),
+});
+
+export interface LinksRagDeps {
+  databasePath: string;
+  openRouterClient: OpenRouterChatClientLike & OpenRouterEmbeddingClientLike;
+  openRouterModel?: string;
+  openRouterEmbeddingModel?: string;
+}
 
 interface LinksCursorPayload {
   created_at: string;
@@ -41,7 +55,10 @@ export class LinksController {
   private readonly linkRepo: AnalyzedLinkRepository;
   private readonly chunkRepo: NoteChunkRepository;
 
-  constructor(private readonly dataSource: DataSource) {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly ragDeps?: LinksRagDeps,
+  ) {
     this.linkRepo = new AnalyzedLinkRepository(dataSource);
     this.chunkRepo = new NoteChunkRepository(dataSource);
   }
@@ -182,5 +199,33 @@ export class LinksController {
       chunks,
       markdown_preview: markdownPreview,
     });
+  };
+
+  query = async (req: Request, res: Response): Promise<void> => {
+    const userId = (req as AuthenticatedRequest).userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    if (!this.ragDeps) {
+      res.status(503).json({ error: "RAG query service is not configured" });
+      return;
+    }
+
+    const parsed = queryNotesSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid query payload", details: parsed.error.issues });
+      return;
+    }
+
+    const result = await queryNotesByUserIdReadOnly(this.ragDeps.databasePath, {
+      userId,
+      question: parsed.data.question,
+      openRouterClient: this.ragDeps.openRouterClient,
+      model: this.ragDeps.openRouterModel,
+      embeddingModel: this.ragDeps.openRouterEmbeddingModel,
+    });
+
+    res.status(200).json(result);
   };
 }

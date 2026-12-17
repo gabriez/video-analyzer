@@ -50,3 +50,18 @@ export interface ListLinksQueryParams {
   status?: string;
   search?: string;
 }
+
+export interface RagSourceChunk {
+  chunk_id: number;
+  link_id: string;
+  title: string | null;
+  canonical_url: string;
+  section_title: string;
+  chunk_text: string;
+  rrf_score: number;
+}
+
+export interface QueryNotesResponse {
+  answer: string;
+  sources: RagSourceChunk[];
+}

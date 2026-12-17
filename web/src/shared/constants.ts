@@ -1,5 +1,6 @@
 export const routes = {
   home: "/",
+  chat: "/chat",
   login: "/login",
   register: "/register",
   settings: "/settings",
@@ -15,6 +16,7 @@ export const API_ROUTES = {
     list: "/v1/links",
     detail: (id: string) => `/v1/links/${encodeURIComponent(id)}`,
     ingestVideo: "/v1/links/ingest-video",
+    query: "/v1/links/query",
     retry: (id: string) => `/v1/links/${encodeURIComponent(id)}/retry`,
   },
   connections: {
