@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -71,8 +72,8 @@ export function AppShell({ children, onIngested }: AppShellProps) {
             <Menu size={20} />
           </button>
           <div className="brand">
-            <span className="brand-orb" />
-            <span>Dorothy</span>
+            <Image src="/Dorothy.png" alt="Dorothy Bot" width={26} height={26} className="shrink-0 rounded-lg object-contain" />
+            <span>Dorothy Bot</span>
           </div>
         </header>
 

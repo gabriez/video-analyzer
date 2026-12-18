@@ -48,14 +48,18 @@ export function IngestModal({ open, onClose, onIngested }: IngestModalProps) {
         </button>
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
           void form.handleSubmit();
         }}
-        style={{ display: "flex", flexDirection: "column", gap: "14px" }}
+        className="flex flex-col gap-3.5"
       >
         <form.Field name="url">
           {(field) => (
@@ -96,7 +100,7 @@ export function IngestModal({ open, onClose, onIngested }: IngestModalProps) {
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
             <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-              {isSubmitting ? "Enviando..." : "Enviar a Dorothy"}
+              {isSubmitting ? "Enviando..." : "Enviar a Dorothy Bot"}
             </button>
           )}
         </form.Subscribe>

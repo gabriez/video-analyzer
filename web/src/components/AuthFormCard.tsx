@@ -3,6 +3,7 @@
 import { useForm } from "@tanstack/react-form";
 import { Moon, Sun } from "lucide-react";
 import { motion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -71,24 +72,26 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
         }}
       >
         <div className="auth-header">
-          <span className="auth-pill">
-            <span className="pulse-dot" />
-            Dorothy · Asistente para Obsidian
-          </span>
+          <Image src="/Dorothy.png" alt="Dorothy Bot" width={52} height={52} className="mb-3 rounded-2xl object-contain" />
+          <span className="auth-pill">Dorothy Bot · Asistente para Obsidian</span>
           <h1>{isRegister ? "Crea tu bóveda" : "Bienvenido de vuelta"}</h1>
           <p className="subtitle">Convierte videos y carruseles en notas claras, listas para revisar en tu bóveda.</p>
         </div>
 
-        <div className="segmented" role="tablist">
-          <Link href={routes.login} className={`seg-btn ${!isRegister ? "active" : ""}`}>
+        <nav className="segmented" aria-label="Modo de autenticación">
+          <Link href={routes.login} aria-current={!isRegister ? "page" : undefined} className={`seg-btn ${!isRegister ? "active" : ""}`}>
             Iniciar sesión
           </Link>
-          <Link href={routes.register} className={`seg-btn ${isRegister ? "active" : ""}`}>
+          <Link href={routes.register} aria-current={isRegister ? "page" : undefined} className={`seg-btn ${isRegister ? "active" : ""}`}>
             Crear cuenta
           </Link>
-        </div>
+        </nav>
 
-        {error && <div className="error-banner">{error}</div>}
+        {error && (
+          <div className="error-banner" role="alert">
+            {error}
+          </div>
+        )}
 
         <form.Field name="email">
           {(field) => (
@@ -98,6 +101,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
                 id="auth-email"
                 className="input"
                 type="email"
+                autoComplete="email"
                 required
                 value={field.state.value}
                 onBlur={field.handleBlur}
@@ -116,6 +120,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
                 id="auth-password"
                 className="input"
                 type="password"
+                autoComplete={isRegister ? "new-password" : "current-password"}
                 required
                 value={field.state.value}
                 onBlur={field.handleBlur}
@@ -135,6 +140,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
                   id="auth-confirm"
                   className="input"
                   type="password"
+                  autoComplete="new-password"
                   required
                   value={field.state.value}
                   onBlur={field.handleBlur}
