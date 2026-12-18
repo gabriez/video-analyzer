@@ -17,6 +17,8 @@ type ActiveProviderModal = "github" | "mega" | "telegram" | null;
 export default function SettingsPage() {
   const [activeModal, setActiveModal] = useState<ActiveProviderModal>(null);
   const [githubNotice, setGithubNotice] = useState<"connected" | "error" | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<ConnectionsStatus>({
     github: { connected: false, repo: null },
     mega: { connected: false, megaFolder: "/Obsidian" },
@@ -24,10 +26,15 @@ export default function SettingsPage() {
   });
 
   const loadStatus = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     const res = await connectionsApi.getStatus();
-    if (res.status && res.data) {
-      setStatus(res.data);
+    setLoading(false);
+    if (!res.status || !res.data) {
+      setError(Array.isArray(res.message) ? res.message.join(", ") : res.message || "No se pudo cargar el estado de las conexiones.");
+      return;
     }
+    setStatus(res.data);
   }, []);
 
   useEffect(() => {
@@ -47,61 +54,64 @@ export default function SettingsPage() {
       </div>
 
       {githubNotice === "connected" && (
-        <div className="microcopy" style={{ marginBottom: "16px", borderLeft: "3px solid var(--accent)" }}>
-          GitHub vinculado correctamente. Ahora puedes configurar tu repositorio destino.
-        </div>
+        <div className="microcopy mb-4 border border-accent/30">GitHub vinculado correctamente. Ahora puedes configurar tu repositorio destino.</div>
       )}
       {githubNotice === "error" && (
-        <div className="error-banner" style={{ marginBottom: "16px" }}>
+        <div className="error-banner mb-4" role="alert">
           No se pudo completar la vinculación con GitHub. Inténtalo nuevamente.
+        </div>
+      )}
+      {error && (
+        <div className="error-banner mb-4 flex flex-wrap items-center justify-between gap-3" role="alert">
+          <span>{error}</span>
+          <button type="button" className="btn" onClick={() => void loadStatus()}>
+            Reintentar
+          </button>
         </div>
       )}
 
       <div className="grid-3">
-        <button type="button" className="card" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setActiveModal("github")}>
+        <button type="button" className="card cursor-pointer text-left" onClick={() => setActiveModal("github")}>
           <div className="card-head">
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
+            <span className="inline-flex items-center gap-2.5 font-semibold text-ink">
               <GitHubLogo />
-              <span className="subtitle">GitHub</span>
+              <span>GitHub</span>
             </span>
-            <span className={`badge ${status.github.connected ? "badge-ok" : "badge-neutral"}`}>
-              {status.github.connected ? "Conectado" : "Sin vincular"}
+            <span className={`badge ${loading ? "badge-neutral" : status.github.connected ? "badge-ok" : "badge-neutral"}`}>
+              {loading ? "Cargando..." : status.github.connected ? "Conectado" : "Sin vincular"}
             </span>
           </div>
           <p className="subtitle">Repositorio destino para tus notas en Markdown.</p>
-          <span style={{ color: "var(--accent)", fontWeight: 500, marginTop: "auto" }}>Configurar →</span>
+          <span className="mt-auto font-medium text-accent">Configurar →</span>
         </button>
 
-        <button type="button" className="card" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setActiveModal("mega")}>
+        <button type="button" className="card cursor-pointer text-left" onClick={() => setActiveModal("mega")}>
           <div className="card-head">
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
+            <span className="inline-flex items-center gap-2.5 font-semibold text-ink">
               <MegaLogo />
-              <span className="subtitle">Mega Sync</span>
+              <span>Mega Sync</span>
             </span>
-            <span className={`badge ${status.mega.connected ? "badge-ok" : "badge-neutral"}`}>
-              {status.mega.connected ? "Conectado" : "Sin vincular"}
+            <span className={`badge ${loading ? "badge-neutral" : status.mega.connected ? "badge-ok" : "badge-neutral"}`}>
+              {loading ? "Cargando..." : status.mega.connected ? "Conectado" : "Sin vincular"}
             </span>
           </div>
           <p className="subtitle">Respaldo automático de notas y medios en tu nube.</p>
-          <span style={{ color: "var(--accent)", fontWeight: 500, marginTop: "auto" }}>
-            {status.mega.connected ? "Actualizar →" : "Vincular cuenta →"}
-          </span>
+          <span className="mt-auto font-medium text-accent">{status.mega.connected ? "Actualizar →" : "Vincular cuenta →"}</span>
         </button>
 
-        <button type="button" className="card" style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setActiveModal("telegram")}>
+        <button type="button" className="card cursor-pointer text-left" onClick={() => setActiveModal("telegram")}>
           <div className="card-head">
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
+            <span className="inline-flex items-center gap-2.5 font-semibold text-ink">
               <TelegramLogo />
-              Telegram
-              <span className="subtitle">Telegram</span>
+              <span>Telegram</span>
             </span>
-            <span className={`badge ${status.telegram.connected ? "badge-ok" : "badge-warn"}`}>
-              {!status.telegram.connected && <span className="pulse-dot" />}
-              {status.telegram.connected ? "Conectado" : "Notificaciones"}
+            <span className={`badge ${loading ? "badge-neutral" : status.telegram.connected ? "badge-ok" : "badge-warn"}`}>
+              {!loading && !status.telegram.connected && <span className="pulse-dot" />}
+              {loading ? "Cargando..." : status.telegram.connected ? "Conectado" : "Notificaciones"}
             </span>
           </div>
-          <p className="subtitle">Recibe resúmenes y consulta tu bóveda con Dorothy.</p>
-          <span style={{ color: "var(--accent)", fontWeight: 500, marginTop: "auto" }}>Configurar Dorothy →</span>
+          <p className="subtitle">Recibe resúmenes y consulta tu bóveda con Dorothy Bot.</p>
+          <span className="mt-auto font-medium text-accent">Configurar Dorothy Bot →</span>
         </button>
       </div>
 

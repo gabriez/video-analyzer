@@ -34,7 +34,7 @@ export function TelegramModal({ open, onClose }: TelegramModalProps) {
   return (
     <Modal open={open} onClose={onClose}>
       <div className="card-head">
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "10px" }}>
+        <span className="inline-flex items-center gap-2.5">
           <TelegramLogo />
           <strong>Notificaciones en Telegram</strong>
         </span>
@@ -44,19 +44,17 @@ export function TelegramModal({ open, onClose }: TelegramModalProps) {
       </div>
 
       <p className="subtitle">
-        Genera un enlace temporal de 10 minutos para vincular tu chat con Dorothy y recibir avisos cuando tus análisis terminen.
+        Genera un enlace temporal de 10 minutos para vincular tu chat con Dorothy Bot y recibir avisos cuando tus análisis terminen.
       </p>
 
-      {error && <div className="error-banner">{error}</div>}
+      {error && (
+        <div className="error-banner" role="alert">
+          {error}
+        </div>
+      )}
 
       {deepLink && (
-        <a
-          href={deepLink}
-          target="_blank"
-          rel="noreferrer"
-          className="input mono"
-          style={{ wordBreak: "break-all", textDecoration: "none", color: "var(--accent)" }}
-        >
+        <a href={deepLink} target="_blank" rel="noreferrer" className="input mono break-all text-accent no-underline">
           {deepLink}
         </a>
       )}

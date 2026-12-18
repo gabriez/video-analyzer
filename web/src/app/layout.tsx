@@ -17,8 +17,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Dorothy — Asistente Obsidian",
+  title: "Dorothy Bot — Asistente Obsidian",
   description: "Convierte videos y carruseles en notas estructuradas para Obsidian.",
+  icons: {
+    icon: "/Dorothy.png",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

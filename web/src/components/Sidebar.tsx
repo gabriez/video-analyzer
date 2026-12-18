@@ -2,6 +2,7 @@
 
 import { BookOpen, LogOut, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -25,8 +26,8 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
     <div className="sidebar-inner">
       <div className="sidebar-top">
         <div className="brand">
-          <span className="brand-orb" />
-          {(!collapsed || isMobile) && <span>Dorothy</span>}
+          <Image src="/Dorothy.png" alt="Dorothy Bot" width={28} height={28} className="shrink-0 rounded-lg object-contain" />
+          {(!collapsed || isMobile) && <span>Dorothy Bot</span>}
         </div>
         {isMobile ? (
           <button type="button" className="icon-btn" onClick={onCloseMobile} aria-label="Cerrar menú">
@@ -59,18 +60,33 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
 
       <div className="nav-group">
         {(!collapsed || isMobile) && <span className="nav-label">Espacio</span>}
-        <Link href={routes.home} onClick={onCloseMobile} className={`nav-item ${pathname === routes.home ? "active" : ""}`} title="Bóveda">
+        <Link
+          href={routes.home}
+          onClick={onCloseMobile}
+          aria-current={pathname === routes.home ? "page" : undefined}
+          className={`nav-item ${pathname === routes.home ? "active" : ""}`}
+          title="Bóveda"
+        >
           <BookOpen size={16} />
-          {(!collapsed || isMobile) && <span>Bóveda</span>}
+          {(!collapsed || isMobile) && (
+            <>
+              <span>Bóveda</span>
+            </>
+          )}
         </Link>
         <Link
           href={routes.chat}
           onClick={onCloseMobile}
+          aria-current={pathname === routes.chat ? "page" : undefined}
           className={`nav-item ${pathname === routes.chat ? "active" : ""}`}
-          title="Consultar a Dorothy"
+          title="Consultar a Dorothy Bot"
         >
           <MessageSquare size={16} />
-          {(!collapsed || isMobile) && <span>Consultar a Dorothy</span>}
+          {(!collapsed || isMobile) && (
+            <>
+              <span>Consultar a Dorothy Bot</span>
+            </>
+          )}
         </Link>
       </div>
 
@@ -78,11 +94,16 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
         <Link
           href={routes.settings}
           onClick={onCloseMobile}
+          aria-current={pathname === routes.settings ? "page" : undefined}
           className={`nav-item ${pathname === routes.settings ? "active" : ""}`}
           title="Configuración"
         >
           <Settings size={15} />
-          {(!collapsed || isMobile) && <span>Configuración</span>}
+          {(!collapsed || isMobile) && (
+            <>
+              <span>Configuración</span>
+            </>
+          )}
         </Link>
         <button type="button" className="btn" onClick={onToggleTheme} title="Cambiar tema">
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
@@ -99,7 +120,7 @@ export function Sidebar({ collapsed, mobileOpen, theme, onToggleCollapse, onClos
   return (
     <>
       <motion.aside
-        className="sidebar sidebar-desktop"
+        className={`sidebar sidebar-desktop ${collapsed ? "is-collapsed" : ""}`}
         aria-label="Navegación Obsidian"
         animate={{ width: collapsed ? 76 : 248 }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
