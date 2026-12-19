@@ -4,7 +4,9 @@ import type { DataSource } from "typeorm";
 import { z } from "zod";
 
 import { UserRepository } from "../database/repositories/UserRepository.js";
-import { signUserToken } from "../middleware/auth.js";
+import { type AuthenticatedRequest, signUserToken } from "../middleware/auth.js";
+
+export const DEFAULT_EXTENSION_TOKEN_TTL_SECONDS = 2_592_000;
 
 const credentialsSchema = z.object({
   email: z.string().email().trim().toLowerCase(),
@@ -37,6 +39,7 @@ export class AuthController {
   constructor(
     dataSource: DataSource,
     private readonly jwtSecret: string,
+    private readonly extensionTokenTtlSeconds: number = DEFAULT_EXTENSION_TOKEN_TTL_SECONDS,
   ) {
     this.userRepo = new UserRepository(dataSource);
   }
@@ -84,6 +87,20 @@ export class AuthController {
     res.status(200).json({
       token,
       user: { id: user.id, email: user.email },
+    });
+  };
+
+  issueExtensionToken = (req: Request, res: Response): void => {
+    const userId = (req as AuthenticatedRequest).userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const token = signUserToken(userId, this.jwtSecret, this.extensionTokenTtlSeconds);
+    res.status(200).json({
+      token,
+      expiresIn: this.extensionTokenTtlSeconds,
     });
   };
 }

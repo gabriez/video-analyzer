@@ -29,7 +29,10 @@
       "sqlite3",
       "esbuild",
       "better-sqlite3"
-    ]
+    ],
+    "overrides": {
+      "@mischnic/json-sourcemap@0.1.1>@lezer/lr": "1.4.13"
+    }
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,json,jsonc}": [

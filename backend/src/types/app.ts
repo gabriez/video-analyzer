@@ -15,6 +15,7 @@ export interface AppOptions {
   databasePath?: string;
   internalServiceKey?: string;
   jwtSecret?: string;
+  extensionTokenTtlSeconds?: number;
   encryptionKey?: string;
   githubConfig?: GitHubOAuthConfig;
   telegramBotUsername?: string;

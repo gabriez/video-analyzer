@@ -44,6 +44,7 @@ export const configSchema = z.object({
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "ENCRYPTION_KEY must be a 64-character hex string"),
   INTERNAL_SERVICE_KEY: z.string().min(1, "INTERNAL_SERVICE_KEY is required"),
   JWT_SECRET: z.string().min(1, "JWT_SECRET is required"),
+  EXTENSION_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(2_592_000),
 
   // OpenRouter / Gemini AI
   GEMINI_API_KEY: optionalStringSchema,
