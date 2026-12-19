@@ -1,6 +1,6 @@
 {
   "name": "@video-analyzer/extension",
-  "displayName": "Video Analyzer — Instagram Saved Sync",
+  "displayName": "Dorothy Bot",
   "version": "0.1.0",
   "private": true,
   "description": "Periodically syncs Instagram saved post URLs to the Video Analyzer backend without reading session cookies.",
@@ -36,5 +36,11 @@
     "host_permissions": [
       "https://www.instagram.com/*"
     ]
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
   }
 }

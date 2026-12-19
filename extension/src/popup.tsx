@@ -190,8 +190,8 @@ export default function IndexPopup() {
       <main className="popup-root">
         <header className="popup-header">
           <div>
-            <h1 className="popup-title">Video Analyzer</h1>
-            <p className="popup-subtitle">Instagram Saved Sync</p>
+            <h1 className="popup-title">Dorothy Bot</h1>
+            <p className="popup-subtitle">Sync Instagram Saved Posts</p>
           </div>
         </header>
 
@@ -237,7 +237,7 @@ export default function IndexPopup() {
           </button>
         </form>
 
-        <p className="notice">URLs only (no cookies sent) · Public posts only · Runs while Chrome is open.</p>
+        <p className="notice">Solo posts públicos · Corre mientras Chrome está abierto.</p>
       </main>
     );
   }
@@ -246,18 +246,18 @@ export default function IndexPopup() {
     <main className="popup-root">
       <header className="popup-header">
         <div>
-          <h1 className="popup-title">Video Analyzer</h1>
+          <h1 className="popup-title">Dorothy Bot</h1>
           <p className="popup-subtitle">{auth.email}</p>
         </div>
         <button className="btn btn-secondary" type="button" onClick={() => void handleSignOut()}>
-          Sign out
+          Cerrar sesión
         </button>
       </header>
 
       <section className="card" aria-label="Sync settings">
         <form className="field" onSubmit={(e) => void handleSaveUsername(e)}>
           <label className="field-label" htmlFor="va-ig-username">
-            Instagram username (required)
+            Nombre de usuario de Instagram (requerido)
           </label>
           <div className="field-row">
             <input
@@ -269,7 +269,7 @@ export default function IndexPopup() {
               onChange={(e) => setUsernameInput(e.target.value)}
             />
             <button className="btn btn-secondary" type="submit" disabled={savingConfig}>
-              Save
+              Guardar
             </button>
           </div>
         </form>
@@ -277,9 +277,9 @@ export default function IndexPopup() {
         <div className="toggle-row">
           <div className="toggle-label">
             <label className="field-label" htmlFor="va-autosync">
-              Auto-sync
+              Auto-sincronizar
             </label>
-            {!autoSyncAllowed && <p className="field-hint">Save a valid Instagram username to enable.</p>}
+            {!autoSyncAllowed && <p className="field-hint">Guarda un nombre de usuario de Instagram válido</p>}
           </div>
           <input
             id="va-autosync"
@@ -293,7 +293,7 @@ export default function IndexPopup() {
 
         <form className="field" onSubmit={(e) => void handleSaveInterval(e)}>
           <label className="field-label" htmlFor="va-interval">
-            Sync interval (minutes, min {MIN_SYNC_INTERVAL_MINUTES})
+            Intervalo de sincronización (minutos, min {MIN_SYNC_INTERVAL_MINUTES})
           </label>
           <div className="field-row">
             <input
@@ -306,7 +306,7 @@ export default function IndexPopup() {
               onChange={(e) => setIntervalInput(e.target.value)}
             />
             <button className="btn btn-secondary" type="submit" disabled={savingConfig}>
-              Apply
+              Aplicar
             </button>
           </div>
         </form>
@@ -318,7 +318,7 @@ export default function IndexPopup() {
         )}
 
         <button className="btn btn-primary btn-full" type="button" disabled={!hasSavedUsername || syncingNow} onClick={() => void handleSyncNow()}>
-          {syncingNow ? "Syncing…" : "Sync now"}
+          {syncingNow ? "Sincronizando…" : "Sincronizar ahora"}
         </button>
       </section>
 
@@ -332,7 +332,7 @@ export default function IndexPopup() {
         </div>
       </section>
 
-      <p className="notice">URLs only (no cookies sent) · Public posts only · Runs while Chrome is open.</p>
+      <p className="notice">Solo posts públicos · Corre mientras Chrome está abierto.</p>
     </main>
   );
 }
