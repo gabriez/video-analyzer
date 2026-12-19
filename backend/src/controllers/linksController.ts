@@ -11,10 +11,26 @@ import type { OpenRouterChatClientLike } from "../services/ai/geminiService.js";
 import { ingestUserLink, retryFailedLink } from "../services/pipeline/linkIngestService.js";
 import { queryNotesByUserIdReadOnly } from "../services/rag/ragService.js";
 
+export const MAX_BATCH_INGEST_URLS = 20;
+
 const ingestVideoSchema = z.object({
   url: z.string().url(),
   user_query: z.string().optional(),
 });
+
+const ingestBatchSchema = z.object({
+  urls: z.array(z.string().trim().min(1)).min(1).max(MAX_BATCH_INGEST_URLS),
+});
+
+export type BatchIngestItemStatus = "queued" | "deduplicated" | "invalid" | "error";
+
+export interface BatchIngestItemResult {
+  url: string;
+  status: BatchIngestItemStatus;
+  link_id?: string;
+  deduplicated?: boolean;
+  error?: string;
+}
 
 const queryNotesSchema = z.object({
   question: z.string().trim().min(1, "Question is required").max(1000, "Question is too long"),
@@ -78,6 +94,73 @@ export class LinksController {
 
     const result = await ingestUserLink(this.dataSource, userId, parsed.data.url, parsed.data.user_query);
     res.status(result.httpStatus).json(result.body);
+  };
+
+  ingestBatch = async (req: Request, res: Response): Promise<void> => {
+    const userId = (req as AuthenticatedRequest).userId;
+    if (!userId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const parsed = ingestBatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: `Invalid batch ingest payload (expected 1-${MAX_BATCH_INGEST_URLS} non-empty URL strings)` });
+      return;
+    }
+
+    const results: BatchIngestItemResult[] = [];
+    let queuedCount = 0;
+    let deduplicatedCount = 0;
+    let failedCount = 0;
+
+    for (const rawUrl of parsed.data.urls) {
+      try {
+        const result = await ingestUserLink(this.dataSource, userId, rawUrl);
+        if (result.httpStatus === 202) {
+          queuedCount += 1;
+          results.push({
+            url: rawUrl,
+            status: "queued",
+            link_id: result.body.link_id,
+            deduplicated: false,
+          });
+        } else if (result.httpStatus === 200) {
+          deduplicatedCount += 1;
+          results.push({
+            url: rawUrl,
+            status: "deduplicated",
+            link_id: result.body.link_id,
+            deduplicated: true,
+          });
+        } else {
+          failedCount += 1;
+          results.push({
+            url: rawUrl,
+            status: "invalid",
+            error: result.body.error,
+          });
+        }
+      } catch (err) {
+        failedCount += 1;
+        results.push({
+          url: rawUrl,
+          status: "error",
+          error: err instanceof Error ? err.message : "Failed to ingest URL",
+        });
+      }
+    }
+
+    const allDeduplicated = results.length > 0 && queuedCount === 0 && failedCount === 0 && deduplicatedCount === results.length;
+    const httpStatus = queuedCount > 0 ? 202 : 200;
+
+    res.status(httpStatus).json({
+      results,
+      queuedCount,
+      deduplicatedCount,
+      failedCount,
+      allDeduplicated,
+    });
   };
 
   retry = async (req: Request, res: Response): Promise<void> => {

@@ -30,11 +30,21 @@ export function createApp(options: AppOptions = {}): Express {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+  const hasWildcard = allowedOrigins.includes("*");
+  const explicitOrigins = allowedOrigins.filter((o) => o !== "*");
 
   app.use(
     cors({
-      origin: allowedOrigins.includes("*") ? "*" : allowedOrigins,
-      credentials: true,
+      origin: hasWildcard
+        ? true
+        : (requestOrigin, callback) => {
+            if (!requestOrigin || explicitOrigins.includes(requestOrigin)) {
+              callback(null, true);
+              return;
+            }
+            callback(null, false);
+          },
+      credentials: !hasWildcard,
     }),
   );
   app.use(createRequestLoggerMiddleware(appLogger));
@@ -56,6 +66,15 @@ export function createApp(options: AppOptions = {}): Express {
 
   const openRouterClient = options.openRouterClient ?? createOpenRouterClient("dummy-key");
 
+  let extensionTokenTtlSeconds = options.extensionTokenTtlSeconds;
+  if (extensionTokenTtlSeconds === undefined) {
+    try {
+      extensionTokenTtlSeconds = getConfig().EXTENSION_TOKEN_TTL_SECONDS;
+    } catch {
+      extensionTokenTtlSeconds = undefined;
+    }
+  }
+
   app.use(
     "/api",
     createApiRouter({
@@ -65,6 +84,7 @@ export function createApp(options: AppOptions = {}): Express {
       databasePath: options.databasePath,
       internalServiceKey: options.internalServiceKey,
       jwtSecret: options.jwtSecret,
+      extensionTokenTtlSeconds,
       encryptionKey: options.encryptionKey,
       githubConfig: options.githubConfig,
       frontendUrl: options.frontendUrl,

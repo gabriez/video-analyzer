@@ -18,6 +18,7 @@ export interface ApiRouterOptions {
   databasePath?: string;
   internalServiceKey?: string;
   jwtSecret?: string;
+  extensionTokenTtlSeconds?: number;
   encryptionKey?: string;
   githubConfig?: GitHubOAuthConfig;
   frontendUrl?: string;
@@ -38,7 +39,7 @@ export function createApiRouter(options: ApiRouterOptions): Router {
   v1Router.use("/", createAnalyzeRouter(options.bearerToken, databaseService));
 
   if (options.dataSource && options.jwtSecret && options.internalServiceKey && options.databasePath) {
-    v1Router.use("/auth", createUserAuthRouter(options.dataSource, options.jwtSecret));
+    v1Router.use("/auth", createUserAuthRouter(options.dataSource, options.jwtSecret, options.extensionTokenTtlSeconds));
     v1Router.use(
       "/",
       createInternalRouter({
