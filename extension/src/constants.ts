@@ -6,6 +6,7 @@ export const MAX_BATCHES_PER_RUN = 3;
 export const MAX_EMPTY_SCROLLS = 3;
 
 export const SYNC_LOCK_TTL_MS = 5 * 60_000;
+export const SYNC_ALARM_NAME = "instagram-saved-periodic-sync";
 
 export const SCROLL_DELAY_MIN_MS = 1500;
 export const SCROLL_DELAY_MAX_MS = 4500;

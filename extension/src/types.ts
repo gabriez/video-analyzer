@@ -42,8 +42,9 @@ export interface ScrapedPost {
 export type AuthIssue = "login_required" | "challenge";
 
 export interface AuthState {
-  authToken: string | null;
-  userEmail: string | null;
+  token: string;
+  expiresAt: string;
+  email: string;
 }
 
 export interface ExtensionConfig {
@@ -66,7 +67,7 @@ export interface LastSyncResult {
 
 export interface SyncState {
   lastSyncAt: string | null;
-  syncLockUntil: number | null;
+  syncLockUntil: string | null;
   lastSyncResult: LastSyncResult | null;
 }
 
@@ -128,3 +129,37 @@ export interface IngestScrapedBatchResponse {
 }
 
 export type ContentScriptMessage = CheckAuthMessage | StopScrapeMessage | ScrapeSavedBatchesMessage;
+
+export interface SyncNowMessage {
+  type: "SYNC_NOW";
+}
+
+export interface GetStatusMessage {
+  type: "GET_STATUS";
+}
+
+export interface GetStatusResponse {
+  auth: AuthState | null;
+  config: ExtensionConfig;
+  syncState: SyncState;
+}
+
+export interface UpdateConfigMessage {
+  type: "UPDATE_CONFIG";
+  config: Partial<ExtensionConfig>;
+}
+
+export interface UpdateConfigResponse {
+  ok: true;
+  config: ExtensionConfig;
+}
+
+export interface ClearAuthMessage {
+  type: "CLEAR_AUTH";
+}
+
+export interface ClearAuthResponse {
+  ok: true;
+}
+
+export type BackgroundMessage = IngestScrapedBatchMessage | SyncNowMessage | GetStatusMessage | UpdateConfigMessage | ClearAuthMessage;
