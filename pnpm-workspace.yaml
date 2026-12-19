@@ -2,3 +2,4 @@ packages:
   - "backend"
   - "web"
   - "obsidian-plugin"
+  - "extension"
