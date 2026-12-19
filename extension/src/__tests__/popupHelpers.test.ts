@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
 import { MIN_SYNC_INTERVAL_MINUTES } from "../constants";
-import { canEnableAutoSync, formatAuthError, formatLastSyncStatus, loginAndStoreExtensionToken, validateIntervalInput } from "../popup/popupHelpers";
+import {
+  canEnableAutoSync,
+  formatAuthError,
+  formatLastSyncStatus,
+  formatSyncTimestamp,
+  loginAndStoreExtensionToken,
+  validateIntervalInput,
+} from "../popup/popupHelpers";
 import type { AuthState, LastSyncResult } from "../types";
 
 const NOW_MS = Date.parse("2026-04-12T12:00:00.000Z");
@@ -59,6 +66,13 @@ describe("validateIntervalInput", () => {
   });
 });
 
+describe("formatSyncTimestamp", () => {
+  it("returns Nunca for null or invalid timestamps", () => {
+    expect(formatSyncTimestamp(null)).toBe("Nunca");
+    expect(formatSyncTimestamp("not-a-date")).toBe("Nunca");
+  });
+});
+
 describe("formatLastSyncStatus", () => {
   const baseResult: Omit<LastSyncResult, "status"> = {
     finishedAt: "2026-04-12T12:00:00.000Z",
@@ -68,7 +82,7 @@ describe("formatLastSyncStatus", () => {
   };
 
   it("handles null result", () => {
-    expect(formatLastSyncStatus(null)).toBe("No sync has run yet.");
+    expect(formatLastSyncStatus(null)).toBe("Aún no se ha ejecutado ninguna sincronización.");
   });
 
   it("formats completed (ok) with counts", () => {
@@ -79,7 +93,7 @@ describe("formatLastSyncStatus", () => {
         queuedCount: 4,
         deduplicatedCount: 2,
       }),
-    ).toBe("Completed: 4 queued, 2 already saved.");
+    ).toBe("Completado: 4 en cola, 2 ya guardados.");
   });
 
   it("formats partial completion with failure count", () => {
@@ -91,13 +105,13 @@ describe("formatLastSyncStatus", () => {
         deduplicatedCount: 1,
         failedCount: 3,
       }),
-    ).toBe("Completed with errors: 2 queued, 1 already saved, 3 failed.");
+    ).toBe("Completado con errores: 2 en cola, 1 ya guardados, 3 fallidos.");
   });
 
   it("formats auth_required, challenge, and unauthorized statuses", () => {
-    expect(formatLastSyncStatus({ ...baseResult, status: "auth_required" })).toContain("Instagram login required");
-    expect(formatLastSyncStatus({ ...baseResult, status: "challenge" })).toContain("challenge");
-    expect(formatLastSyncStatus({ ...baseResult, status: "unauthorized" })).toContain("sign in again");
+    expect(formatLastSyncStatus({ ...baseResult, status: "auth_required" })).toContain("iniciar sesión en Instagram");
+    expect(formatLastSyncStatus({ ...baseResult, status: "challenge" })).toContain("verificación de seguridad");
+    expect(formatLastSyncStatus({ ...baseResult, status: "unauthorized" })).toContain("Sesión expirada");
   });
 
   it("formats rate_limited with retryAfterSeconds", () => {
@@ -107,7 +121,7 @@ describe("formatLastSyncStatus", () => {
         status: "rate_limited",
         retryAfterSeconds: 45,
       }),
-    ).toBe("Rate limited. Retry in 45s.");
+    ).toBe("Límite de solicitudes alcanzado. Reintenta en 45s.");
   });
 
   it("formats error and idle (skipped) statuses", () => {
@@ -115,24 +129,24 @@ describe("formatLastSyncStatus", () => {
       formatLastSyncStatus({
         ...baseResult,
         status: "error",
-        message: "Network timeout",
+        message: "Tiempo de espera agotado",
       }),
-    ).toBe("Network timeout");
+    ).toBe("Tiempo de espera agotado");
     expect(
       formatLastSyncStatus({
         ...baseResult,
         status: "idle",
-        message: "Auto-sync skipped",
+        message: "Sincronización omitida por intervalo",
       }),
-    ).toBe("Auto-sync skipped");
+    ).toBe("Sincronización omitida por intervalo");
   });
 });
 
 describe("formatAuthError", () => {
   it("maps config_error, network_error, and 401 errors", () => {
     expect(formatAuthError(new ApiError("missing", { status: null, code: "config_error" }))).toContain("PLASMO_PUBLIC_API_BASE_URL");
-    expect(formatAuthError(new ApiError("failed", { status: null, code: "network_error" }))).toContain("Unable to reach");
-    expect(formatAuthError(new ApiError("unauthorized", { status: 401, code: "http_error" }))).toBe("Invalid email or password.");
+    expect(formatAuthError(new ApiError("failed", { status: null, code: "network_error" }))).toContain("No se pudo conectar");
+    expect(formatAuthError(new ApiError("unauthorized", { status: 401, code: "http_error" }))).toBe("Correo electrónico o contraseña incorrectos.");
   });
 });
 

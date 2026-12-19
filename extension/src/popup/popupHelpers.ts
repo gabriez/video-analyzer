@@ -52,66 +52,66 @@ export function validateIntervalInput(raw: string): number {
  */
 export function formatSyncTimestamp(iso: string | null): string {
   if (!iso) {
-    return "Never";
+    return "Nunca";
   }
   const parsed = Date.parse(iso);
   if (Number.isNaN(parsed)) {
-    return "Never";
+    return "Nunca";
   }
   return new Date(parsed).toLocaleString();
 }
 
 /**
- * Formats the latest sync result into a concise, human-readable status message.
+ * Formats the latest sync result into a concise, human-readable status message in neutral Spanish.
  */
 export function formatLastSyncStatus(result: LastSyncResult | null): string {
   if (!result) {
-    return "No sync has run yet.";
+    return "Aún no se ha ejecutado ninguna sincronización.";
   }
 
   switch (result.status) {
     case "ok":
-      return `Completed: ${result.queuedCount} queued, ${result.deduplicatedCount} already saved.`;
+      return `Completado: ${result.queuedCount} en cola, ${result.deduplicatedCount} ya guardados.`;
     case "partial":
-      return `Completed with errors: ${result.queuedCount} queued, ${result.deduplicatedCount} already saved, ${result.failedCount} failed.`;
+      return `Completado con errores: ${result.queuedCount} en cola, ${result.deduplicatedCount} ya guardados, ${result.failedCount} fallidos.`;
     case "auth_required":
-      return result.message || "Instagram login required. Sign in to Instagram in Chrome and retry.";
+      return result.message || "Se requiere iniciar sesión en Instagram. Inicia sesión en Chrome y vuelve a intentarlo.";
     case "challenge":
-      return result.message || "Instagram security challenge detected. Open Instagram in Chrome to resolve it.";
+      return result.message || "Instagram solicitó una verificación de seguridad. Ábrelo en Chrome para resolverla.";
     case "unauthorized":
-      return result.message || "Session expired. Please sign in again.";
+      return result.message || "Sesión expirada. Vuelve a iniciar sesión.";
     case "rate_limited":
       if (typeof result.retryAfterSeconds === "number" && Number.isFinite(result.retryAfterSeconds)) {
-        return `Rate limited. Retry in ${result.retryAfterSeconds}s.`;
+        return `Límite de solicitudes alcanzado. Reintenta en ${result.retryAfterSeconds}s.`;
       }
-      return result.message || "Rate limited. Please wait before retrying.";
+      return result.message || "Límite de solicitudes alcanzado. Espera antes de reintentar.";
     case "idle":
-      return result.message || "Sync skipped.";
+      return result.message || "Sincronización omitida.";
     case "error":
-      return result.message || "Sync failed due to an unexpected error.";
+      return result.message || "La sincronización falló por un error inesperado.";
   }
 }
 
 /**
- * Maps login/network errors into clear inline popup messages.
+ * Maps login/network errors into clear inline popup messages in neutral Spanish.
  */
 export function formatAuthError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "config_error") {
-      return "Extension backend URL is not configured. Rebuild with PLASMO_PUBLIC_API_BASE_URL.";
+      return "La URL del servidor no está configurada. Recompila con PLASMO_PUBLIC_API_BASE_URL.";
     }
     if (err.code === "network_error") {
-      return "Unable to reach the Video Analyzer backend. Check your connection and try again.";
+      return "No se pudo conectar con el servidor de Dorothy Bot. Revisa tu conexión e inténtalo de nuevo.";
     }
     if (err.status === 401) {
-      return "Invalid email or password.";
+      return "Correo electrónico o contraseña incorrectos.";
     }
     return err.message;
   }
   if (err instanceof Error && err.message.trim()) {
     return err.message;
   }
-  return "Sign in failed. Please try again.";
+  return "No se pudo iniciar sesión. Inténtalo de nuevo.";
 }
 
 const defaultLoginDeps: LoginFlowDeps = {
